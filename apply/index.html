@@ -170,6 +170,13 @@
   function fresh() { sid = uuid(); started = Date.now(); }
   fresh();
 
+  // Interés en Pro desde la portada: usa el mismo formulario y la misma base.
+  if (new URLSearchParams(location.search).get("plan") === "pro") {
+    form.querySelector('input[name=interest][value="Clinical Implementation"]').checked = true;
+    document.getElementById("comments").value = "AIRA Pro waiting list / Lista de espera AIRA Pro";
+    document.querySelector("h1").textContent = "AIRA Pro — Waiting list / Lista de espera";
+  }
+
   // Country suggestions from the browser's own locale data (no external request).
   var codeByName = {};
   try {
