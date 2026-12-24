@@ -32,6 +32,13 @@ button.ghost{background:none;color:var(--accent)} button:disabled{opacity:.5}
   <label>Contraseña (10 caracteres o más)<input id="pass" type="password" required minlength="10"></label>
   <label><input id="decl" type="checkbox">Soy profesional médico matriculado o personal autorizado bajo responsabilidad médica, y acepto los <a href="../terms/">Términos</a> y la <a href="../privacy/">Privacidad</a>, y las <a href="terms/">condiciones de AIRA Pro</a>.</label>
   <p><button type="submit" value="signup">Crear cuenta</button> <button type="submit" value="login" class="ghost" formnovalidate>Ya tengo cuenta</button></p>
+  <p><button id="forgot" type="button" class="ghost">Olvidé mi contraseña</button></p>
+</form>
+
+<form id="newpass" hidden>
+  <h2>Elegí una contraseña nueva</h2>
+  <label>Contraseña (10 caracteres o más)<input id="pass2" type="password" required minlength="10" autocomplete="new-password"></label>
+  <p><button type="submit">Guardar contraseña</button></p>
 </form>
 
 <div id="app" hidden>
@@ -158,8 +165,11 @@ $("auth").onsubmit = run(async (e) => {
     if (!$("decl").checked || !$("name").value.trim()) return say("Completá tu nombre y aceptá la declaración.");
     const { data, error } = await sb.auth.signUp({ email, password, options: { data: { full_name: $("name").value.trim(),
       professional_declaration: "licensed_professional_or_authorized_staff/2026-11-26", terms_accepted_at: new Date().toISOString() } } });
-    if (error) return say(error.message);
+    if (error) return say(/already registered/i.test(error.message) ? "Ese email ya tiene cuenta: ingresá o recuperá la contraseña." : "No se pudo crear la cuenta. Revisá el email y la contraseña.");
     if (!data.session) return say("Revisá tu email para confirmar la cuenta y después ingresá.");
+    await load();
+    await api("/verify-email", "POST");
+    return say("Cuenta creada. Te enviamos un enlace para confirmar tu email.");
   } else {
     const { error } = await sb.auth.signInWithPassword({ email, password });
     if (error) return say("Email o contraseña incorrectos.");
@@ -178,7 +188,28 @@ cfg.onsubmit = run(async () => {
 });
 $("out").onclick = run(async () => { await sb.auth.signOut(); location.reload(); });
 if (location.search.includes("email=confirmado")) say("Email confirmado.");
-load();
+$("forgot").onclick = run(async () => {
+  const email = $("email").value.trim();
+  if (!email) return say("Escribí tu email y volvé a tocar el botón.");
+  const r = await fetch(`${URL_}/functions/v1/aira-pro/recover`, { method: "POST", headers: { apikey: KEY, "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
+  say(r.ok ? "Si ese email tiene cuenta, en unos minutos llega el enlace. Revisá el correo no deseado." : "No se pudo completar. Probá de nuevo.");
+});
+$("newpass").onsubmit = run(async () => {
+  const { error } = await sb.auth.updateUser({ password: $("pass2").value });
+  if (error) return say("No se pudo guardar. Usá una contraseña distinta de 10 caracteres o más.");
+  $("newpass").hidden = true; await load(); say("Contraseña guardada.");
+});
+// Enlaces del correo: #confirm=… o #recover=…
+(run(async () => {
+  const [kind, token] = location.hash.slice(1).split("=");
+  if (kind !== "confirm" && kind !== "recover") return load();
+  history.replaceState(null, "", location.pathname);
+  const { error } = await sb.auth.verifyOtp({ token_hash: token, type: kind === "confirm" ? "magiclink" : "recovery" });
+  if (error) { await load(); return say("El enlace venció o ya se usó. Pedí uno nuevo."); }
+  await api("/confirmed", "POST");
+  if (kind === "recover") { $("auth").hidden = true; $("app").hidden = true; $("newpass").hidden = false; return; }
+  await load(); say("Email confirmado.");
+}))();
 </script>
 </body>
 </html>
