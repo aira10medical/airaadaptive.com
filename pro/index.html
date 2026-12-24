@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>AIRA Adaptive Pro</title>
+<link rel="icon" href="../assets/icon.png">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+:root,:root[data-theme]{--bg:#0b1526;--fg:#eef1f5;--muted:#a9b4c4;--accent:#d6dbe3;--line:#26344d;--note:#111f36}
+#paypal{max-width:360px;margin:12px 0}
+input,textarea{width:100%;font:inherit;font-size:16px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:4px 0 12px;box-sizing:border-box}
+input[type=checkbox]{width:auto;margin-right:8px}
+button{font:inherit;font-weight:700;border-radius:10px;border:1px solid var(--accent);background:var(--accent);color:var(--bg);padding:11px 18px;cursor:pointer}
+button.ghost{background:none;color:var(--accent)} button:disabled{opacity:.5}
+.row{display:grid;grid-template-columns:2fr 1fr 2fr;gap:8px} @media(max-width:560px){.row{grid-template-columns:1fr}}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>AIRA ADAPTIVE PRO</h1>
+<p><strong>USD 299 por mes.</strong> Suscripción con renovación automática; podés cancelarla vos mismo cuando quieras.</p>
+<p id="mode" class="muted"></p>
+<p id="msg" role="status"></p>
+
+<form id="auth">
+  <h2>Tu cuenta profesional</h2>
+  <label>Nombre y apellido (solo para crear la cuenta)<input id="name" autocomplete="name"></label>
+  <label>Email<input id="email" type="email" required autocomplete="email"></label>
+  <label>Contraseña (10 caracteres o más)<input id="pass" type="password" required minlength="10"></label>
+  <label><input id="decl" type="checkbox">Soy profesional médico matriculado o personal autorizado bajo responsabilidad médica, y acepto los <a href="../terms/">Términos</a> y la <a href="../privacy/">Privacidad</a>.</label>
+  <p><button type="submit" value="signup">Crear cuenta</button> <button type="submit" value="login" class="ghost" formnovalidate>Ya tengo cuenta</button></p>
+</form>
+
+<div id="app" hidden>
+  <h2>Suscripción</h2>
+  <p id="state"></p>
+  <div id="buy">
+    <label><input id="renew" type="checkbox">Autorizo el cargo de USD 299 por mes, con renovación automática hasta que cancele.</label>
+    <div id="paypal"></div>
+  </div>
+  <div id="done" hidden>
+    <h2>Te damos la bienvenida a Pro</h2>
+    <ol><li>Completá los datos de tu consultorio.</li><li>Cargá tus procedimientos y valores.</li><li>Conexión de canales: te avisamos cuando esté disponible.</li></ol>
+  </div>
+  <p><button id="cancel" type="button" class="ghost">Cancelar suscripción</button></p>
+
+  <form id="cfg">
+    <h2>Tu consultorio</h2>
+    <label>Nombre del consultorio<input name="practice_name" maxlength="120" required></label>
+    <label>Profesional<input name="professional" maxlength="120"></label>
+    <label>Ciudad<input name="city" maxlength="80"></label>
+    <label>País<input name="country" maxlength="80"></label>
+    <label>Idiomas de atención<input name="languages" maxlength="80"></label>
+    <label>Tono e identidad<textarea name="tone" maxlength="500"></textarea></label>
+    <label>Instagram del consultorio<input name="instagram" maxlength="60"></label>
+    <label>WhatsApp del consultorio<input name="whatsapp" maxlength="30"></label>
+    <h3>Procedimientos y valores</h3>
+    <div id="procs"></div>
+    <p><button id="add" type="button" class="ghost">Agregar procedimiento</button> <button type="submit">Guardar</button></p>
+  </form>
+
+  <h2>Canales</h2>
+  <p class="muted">Instagram, WhatsApp, Google Calendar y Gmail: en preparación. Todavía no se conectan ni envían mensajes.</p>
+  <p><button id="out" type="button" class="ghost">Salir</button></p>
+</div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+const URL_ = "https://xdofwnncvhgdcsxlslci.supabase.co", KEY = "sb_publishable_nw9_aFTrH39QTL7Qcy6wgA_myxCRuF7";
+const sb = supabase.createClient(URL_, KEY), $ = (id) => document.getElementById(id), cfg = $("cfg");
+const say = (t) => { $("msg").textContent = t; };
+const ERR = { payments_not_configured: "Los pagos todavía no están habilitados.", already_subscribed: "Ya tenés una suscripción.",
+  invalid_session: "Volvé a iniciar sesión.", consent_required: "Marcá la autorización de cargo mensual.", no_active_subscription: "No hay una suscripción activa." };
+
+async function api(path, method = "GET", body) {
+  const { data } = await sb.auth.getSession();
+  const r = await fetch(`${URL_}/functions/v1/aira-pro${path}`, { method, headers: { apikey: KEY,
+    Authorization: `Bearer ${data.session?.access_token}`, "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(ERR[j.error] ?? "No se pudo completar. Probá de nuevo.");
+  return j;
+}
+function addProc(p = {}) {
+  const d = document.createElement("div"); d.className = "row";
+  for (const [k, ph] of [["name", "Procedimiento"], ["price", "Valor"], ["notes", "Notas"]]) {
+    const i = document.createElement("input"); i.dataset.k = k; i.placeholder = ph; i.setAttribute("aria-label", ph); i.value = p[k] ?? ""; d.append(i);
+  }
+  $("procs").append(d);
+}
+let buttons = false;
+function paypalButton(m) {
+  if (buttons || !m.payments_ready || !m.paypal_client_id) return;
+  buttons = true;
+  const s = document.createElement("script");
+  s.src = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(m.paypal_client_id)}&vault=true&intent=subscription`;
+  s.onload = () => paypal.Buttons({
+    style: { shape: "rect", color: "black", layout: "vertical", label: "subscribe" },
+    createSubscription: async () => {
+      say("");
+      try { return (await api("/subscribe", "POST", { accept_renewal: $("renew").checked })).subscription_id; }
+      catch (e) { say(e.message); throw e; }
+    },
+    onApprove: run(async () => {
+      say("Recibimos tu aprobación. Estamos confirmando el pago…");
+      // La activación la decide el servidor consultando a PayPal, no el navegador.
+      for (let i = 0; i < 6; i++) {
+        const m = await api("/me"); paint(m);
+        if (m.active) return say("Pago confirmado. Pro está activo.");
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+      say("El pago todavía no está confirmado. Se activará solo cuando PayPal lo confirme.");
+    }),
+    onCancel: () => say("Pago cancelado. No se realizó ningún cobro."),
+    onError: () => { if (!$("msg").textContent) say("PayPal no pudo completar la operación."); },
+  }).render("#paypal");
+  s.onerror = () => say("No se pudo cargar PayPal.");
+  document.body.append(s);
+}
+function paint(m) {
+  const s = m.subscription, open = s && (s.status === "active" || s.status === "suspended");
+  $("mode").textContent = m.env === "sandbox" ? "Modo de prueba: no se realizan cobros reales." : "";
+  $("state").textContent = m.active ? `Pro activo. ${s.status === "cancelled" ? "Cancelado: acceso hasta el" : "Próxima renovación:"} ${new Date(s.paid_through).toLocaleDateString("es")}.`
+    : s?.status === "suspended" ? "Suscripción suspendida por un problema de pago." : "Pro inactivo.";
+  $("buy").hidden = open || m.active; $("cancel").hidden = !open; $("done").hidden = !m.active;
+  if (!m.payments_ready) $("state").textContent += " La contratación todavía no está habilitada.";
+  if (!$("buy").hidden) paypalButton(m);
+}
+async function load() {
+  const { data } = await sb.auth.getSession();
+  $("auth").hidden = !!data.session; $("app").hidden = !data.session;
+  if (!data.session) return;
+  try {
+    const m = await api("/me"); paint(m);
+    for (const el of cfg.querySelectorAll("[name]")) el.value = m.config[el.name] ?? "";
+    $("procs").replaceChildren(); (m.config.procedures?.length ? m.config.procedures : [{}]).forEach(addProc);
+  } catch (e) { say(e.message); }
+}
+const run = (fn) => async (e) => { e?.preventDefault(); say(""); try { await fn(e); } catch (x) { say(x.message); } };
+
+$("auth").onsubmit = run(async (e) => {
+  const email = $("email").value.trim(), password = $("pass").value;
+  if (e.submitter?.value === "signup") {
+    if (!$("decl").checked || !$("name").value.trim()) return say("Completá tu nombre y aceptá la declaración.");
+    const { data, error } = await sb.auth.signUp({ email, password, options: { data: { full_name: $("name").value.trim(),
+      professional_declaration: "licensed_professional_or_authorized_staff/2026-11-26", terms_accepted_at: new Date().toISOString() } } });
+    if (error) return say(error.message);
+    if (!data.session) return say("Revisá tu email para confirmar la cuenta y después ingresá.");
+  } else {
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) return say("Email o contraseña incorrectos.");
+  }
+  await load();
+});
+$("cancel").onclick = run(async () => { if (confirm("¿Cancelar la renovación mensual?")) { paint(await api("/cancel", "POST")); say("Suscripción cancelada."); } });
+$("add").onclick = () => addProc();
+cfg.onsubmit = run(async () => {
+  const body = Object.fromEntries(new FormData(cfg));
+  body.procedures = [...$("procs").children].map((d) => Object.fromEntries([...d.children].map((i) => [i.dataset.k, i.value])));
+  await api("/config", "PUT", body); say("Guardado.");
+});
+$("out").onclick = run(async () => { await sb.auth.signOut(); location.reload(); });
+load();
+</script>
+</body>
+</html>
