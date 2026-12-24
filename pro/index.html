@@ -180,6 +180,7 @@ async function load() {
   if (!data.session) return;
   try {
     const m = await api("/me"); paint(m);
+    if (m.active && !location.search.includes("cuenta")) return location.replace("app/" + (location.search.includes("canal=conectado") ? "?canal=conectado" : ""));
     for (const el of cfg.querySelectorAll("[name]")) el.value = m.config[el.name] ?? "";
     $("procs").replaceChildren(); (m.config.procedures?.length ? m.config.procedures : [{}]).forEach(addProc);
   } catch (e) { say(e.message); }
