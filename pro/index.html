@@ -75,8 +75,10 @@ button.ghost{background:none;color:var(--accent)} button:disabled{opacity:.5}
   <form id="hydra"><textarea id="inquiry" maxlength="2000" aria-label="Consulta del paciente"></textarea><button type="submit">Redactar borrador</button></form>
   <p id="draft" style="white-space:pre-wrap"></p>
   <h2>Canales</h2>
-  <p><button id="gcal" type="button" class="ghost">Conectar Google Calendar</button> <span id="gstate" class="muted"></span></p>
-  <p class="muted">Instagram, WhatsApp y Gmail: todavía no disponibles.</p>
+  <div id="channels"></div>
+  <p class="muted">WhatsApp: todavía no disponible.</p>
+  <p><button id="load" type="button" class="ghost">Ver mensajes recibidos</button></p>
+  <div id="inbox"></div>
   <p><button id="out" type="button" class="ghost">Salir</button></p>
 </div>
 </main>
@@ -88,7 +90,7 @@ const say = (t) => { $("msg").textContent = t; };
 const ERR = { payments_not_configured: "Los pagos todavía no están habilitados.", already_subscribed: "Ya tenés una suscripción.",
   invalid_session: "Volvé a iniciar sesión.", email_not_verified: "Primero confirmá tu email.", wait_before_resend: "Esperá dos minutos antes de pedir otro enlace.",
   mail_failed: "No se pudo enviar el email.", pro_required: "Disponible con Pro activo.", ai_not_configured: "HYDRA todavía no está habilitado.",
-  connector_not_configured: "Google Calendar todavía no está habilitado.", configure_practice_first: "Guardá primero los datos del consultorio.", monthly_limit: "Alcanzaste el límite mensual de borradores.", consent_required: "Marcá la autorización de cargo mensual.", no_active_subscription: "No hay una suscripción activa." };
+  connector_not_configured: "Ese canal todavía no está habilitado.", account_in_use: "Esa cuenta ya está conectada a otro consultorio.", channel_failed: "El canal no respondió. Volvé a conectarlo si persiste.", invalid_reply: "Revisá el texto (Instagram admite 1000 caracteres).", not_connected: "Canal no conectado.", configure_practice_first: "Guardá primero los datos del consultorio.", monthly_limit: "Alcanzaste el límite mensual de borradores.", consent_required: "Marcá la autorización de cargo mensual.", no_active_subscription: "No hay una suscripción activa." };
 
 async function api(path, method = "GET", body) {
   const { data } = await sb.auth.getSession();
@@ -134,6 +136,31 @@ function paypalButton(m) {
   s.onerror = () => say("No se pudo cargar PayPal.");
   document.body.append(s);
 }
+const NAMES = { google_calendar: "Google Calendar", gmail: "Gmail", instagram: "Instagram" };
+function el(tag, text, cls) { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; }
+function paintChannels(m) {
+  $("channels").replaceChildren(...Object.entries(NAMES).map(([k, name]) => {
+    const on = m.connections.includes(k), p = el("p"), b = el("button", on ? `Desconectar ${name}` : `Conectar ${name}`, "ghost");
+    b.type = "button"; b.disabled = !on && !m.channels_ready[k];
+    b.onclick = run(async () => {
+      if (on) { await api("/disconnect", "POST", { provider: k }); await load(); }
+      else location.assign((await api(`/connect/${k}`, "POST")).url);
+    });
+    p.append(b, el("span", on ? " Conectado." : m.channels_ready[k] ? "" : " Todavía no habilitado.", "muted"));
+    return p;
+  }));
+}
+function message(x) {
+  const d = el("div"), t = el("textarea"), a = el("button", "Redactar con HYDRA", "ghost"), send = el("button", "Enviar respuesta");
+  a.type = send.type = "button"; t.setAttribute("aria-label", "Respuesta"); t.hidden = send.hidden = true;
+  d.append(el("p", `${x.channel === "gmail" ? "Gmail" : "Instagram"} · ${x.from}`), el("p", x.text, "muted"), a, t, send);
+  a.onclick = run(async () => { a.disabled = true; try { t.value = (await api("/hydra/draft", "POST", { message: x.text })).draft; t.hidden = send.hidden = false; } finally { a.disabled = false; } });
+  send.onclick = run(async () => {
+    if (!confirm("Revisaste el texto. ¿Enviar esta respuesta al paciente?")) return;
+    await api("/inbox/reply", "POST", { channel: x.channel, id: x.id, text: t.value }); send.disabled = true; say("Respuesta enviada.");
+  });
+  return d;
+}
 function paint(m) {
   const s = m.subscription, open = s && (s.status === "active" || s.status === "suspended");
   $("mode").textContent = m.env === "sandbox" ? "Modo de prueba: no se realizan cobros reales." : "";
@@ -143,8 +170,7 @@ function paint(m) {
   if (!m.payments_ready) $("state").textContent += " La contratación todavía no está habilitada.";
   $("verify").hidden = m.email_verified || $("buy").hidden;
   if (!m.email_verified) $("buy").hidden = true;
-  $("gstate").textContent = m.connections.includes("google_calendar") ? "Conectada." : m.google_ready ? "" : "Todavía no habilitado.";
-  $("gcal").disabled = !m.google_ready;
+  paintChannels(m);
   if (!$("buy").hidden) paypalButton(m);
 }
 async function load() {
@@ -178,7 +204,12 @@ $("auth").onsubmit = run(async (e) => {
 });
 $("cancel").onclick = run(async () => { if (confirm("¿Cancelar la renovación mensual?")) { paint(await api("/cancel", "POST")); say("Suscripción cancelada."); } });
 $("vsend").onclick = run(async () => { await api("/verify-email", "POST"); say("Te enviamos el enlace. Revisá también el correo no deseado."); });
-$("gcal").onclick = run(async () => location.assign((await api("/connect/google", "POST")).url));
+$("load").onclick = run(async () => {
+  const r = await api("/inbox");
+  $("inbox").replaceChildren(...r.items.map(message));
+  if (r.errors.length) say("No se pudo leer: " + r.errors.join(", ") + ".");
+  else if (!r.items.length) say("No hay mensajes nuevos, o todavía no conectaste un canal.");
+});
 $("hydra").onsubmit = run(async () => { $("draft").textContent = "Redactando…"; try { $("draft").textContent = (await api("/hydra/draft", "POST", { message: $("inquiry").value })).draft; } catch (e) { $("draft").textContent = ""; throw e; } });
 $("add").onclick = () => addProc();
 cfg.onsubmit = run(async () => {
@@ -199,6 +230,7 @@ $("newpass").onsubmit = run(async () => {
   if (error) return say("No se pudo guardar. Usá una contraseña distinta de 10 caracteres o más.");
   $("newpass").hidden = true; await load(); say("Contraseña guardada.");
 });
+if (location.search.includes("canal=conectado")) say("Canal conectado.");
 // Enlaces del correo: #confirm=… o #recover=…
 (run(async () => {
   const [kind, token] = location.hash.slice(1).split("=");
