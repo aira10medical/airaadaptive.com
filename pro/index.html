@@ -29,13 +29,14 @@ button.ghost{background:none;color:var(--accent)} button:disabled{opacity:.5}
   <h2>Tu cuenta profesional</h2>
   <label>Nombre y apellido (solo para crear la cuenta)<input id="name" autocomplete="name"></label>
   <label>Email<input id="email" type="email" required autocomplete="email"></label>
-  <label>Contraseña (10 caracteres o más)<input id="pass" type="password" required minlength="10"></label>
+  <label>Contraseña (10 caracteres o más)<input id="pass" type="password" required minlength="10" autocomplete="current-password"></label>
   <label><input id="decl" type="checkbox">Soy profesional médico matriculado o personal autorizado bajo responsabilidad médica, y acepto los <a href="../terms/">Términos</a> y la <a href="../privacy/">Privacidad</a>, y las <a href="terms/">condiciones de AIRA Pro</a>.</label>
   <p><button type="submit" value="signup">Crear cuenta</button> <button type="submit" value="login" class="ghost" formnovalidate>Ya tengo cuenta</button></p>
   <p><button id="forgot" type="button" class="ghost">Olvidé mi contraseña</button></p>
 </form>
 
 <form id="newpass" hidden>
+  <input id="user2" type="email" autocomplete="username" readonly hidden>
   <h2>Elegí una contraseña nueva</h2>
   <label>Contraseña (10 caracteres o más)<input id="pass2" type="password" required minlength="10" autocomplete="new-password"></label>
   <p><button type="submit">Guardar contraseña</button></p>
@@ -217,6 +218,11 @@ cfg.onsubmit = run(async () => {
   body.procedures = [...$("procs").children].map((d) => Object.fromEntries([...d.children].map((i) => [i.dataset.k, i.value])));
   await api("/config", "PUT", body); say("Guardado.");
 });
+for (const id of ["pass", "pass2"]) {
+  const b = el("button", "Mostrar contraseña", "ghost"); b.type = "button";
+  b.onclick = () => { const i = $(id); i.type = i.type === "password" ? "text" : "password"; b.textContent = i.type === "password" ? "Mostrar contraseña" : "Ocultar contraseña"; };
+  $(id).closest("label").after(b);
+}
 $("out").onclick = run(async () => { await sb.auth.signOut(); location.reload(); });
 if (location.search.includes("email=confirmado")) say("Email confirmado.");
 $("forgot").onclick = run(async () => {
@@ -239,7 +245,7 @@ if (location.search.includes("canal=conectado")) say("Canal conectado.");
   const { error } = await sb.auth.verifyOtp({ token_hash: token, type: kind === "confirm" ? "magiclink" : "recovery" });
   if (error) { await load(); return say("El enlace venció o ya se usó. Pedí uno nuevo."); }
   await api("/confirmed", "POST");
-  if (kind === "recover") { $("auth").hidden = true; $("app").hidden = true; $("newpass").hidden = false; return; }
+  if (kind === "recover") { $("user2").value = (await sb.auth.getSession()).data.session?.user.email ?? ""; $("auth").hidden = true; $("app").hidden = true; $("newpass").hidden = false; return; }
   await load(); say("Email confirmado.");
 }))();
 </script>
