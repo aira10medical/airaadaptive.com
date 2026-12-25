@@ -52,7 +52,8 @@ button.ghost{background:none;color:var(--accent)} button:disabled{opacity:.5}
   </div>
   <div id="done" hidden>
     <h2>Te damos la bienvenida a Pro</h2>
-    <ol><li>Completá los datos de tu consultorio.</li><li>Cargá tus procedimientos y valores.</li><li>Conexión de canales: te avisamos cuando esté disponible.</li></ol>
+    <ol><li>Completá los datos de tu consultorio.</li><li>Cargá tus procedimientos y valores.</li><li>Conectá tus canales desde la aplicación.</li></ol>
+    <p><a href="app/">Abrir AIRA</a></p>
   </div>
   <p><button id="cancel" type="button" class="ghost">Cancelar suscripción</button></p>
 
@@ -71,6 +72,8 @@ button.ghost{background:none;color:var(--accent)} button:disabled{opacity:.5}
     <p><button id="add" type="button" class="ghost">Agregar procedimiento</button> <button type="submit">Guardar</button></p>
   </form>
 
+  <!-- Operación: vive en app/. Se oculta acá. -->
+  <div hidden>
   <h2>HYDRA · borrador de respuesta</h2>
   <p class="muted">Pegá una consulta sin nombres, teléfonos ni datos de salud identificables. HYDRA redacta; vos revisás y enviás.</p>
   <form id="hydra"><textarea id="inquiry" maxlength="2000" aria-label="Consulta del paciente"></textarea><button type="submit">Redactar borrador</button></form>
@@ -80,6 +83,7 @@ button.ghost{background:none;color:var(--accent)} button:disabled{opacity:.5}
   <p class="muted">WhatsApp: todavía no disponible.</p>
   <p><button id="load" type="button" class="ghost">Ver mensajes recibidos</button></p>
   <div id="inbox"></div>
+  </div>
   <p><button id="out" type="button" class="ghost">Salir</button></p>
 </div>
 </main>
