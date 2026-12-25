@@ -69,6 +69,20 @@ aside details{margin:0 10px;font-size:13px} aside summary{cursor:pointer;color:v
 dialog{width:min(820px,94vw);background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:18px;padding:18px}
 dialog::backdrop{background:#0009}
 dialog textarea{width:100%;height:55vh;font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:14px;resize:vertical}
+.conv{display:flex;align-items:center} .conv .navbtn{min-width:0;display:block} .conv .ico{width:28px;height:28px;opacity:.55} .conv:hover .ico,.conv:focus-within .ico{opacity:1}
+.menu{display:flex;gap:6px;flex-wrap:wrap;padding:2px 10px 8px} .menu .pill{font-size:12px;padding:2px 10px}
+#more{padding-left:14px} .soon{margin-left:auto;font-size:11px;color:var(--muted)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:0 0 18px;text-align:left}
+.stat{border:1px solid var(--line);border-radius:14px;padding:10px 12px;text-align:left;line-height:1.3} .stat:hover{border-color:var(--muted)} .stat b{display:block;font-size:20px;font-weight:600}
+input,select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:7px 10px;width:100%;min-width:0}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.app{border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px}
+.app .head{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px} .mono{width:26px;height:26px;border-radius:8px;background:var(--soft);display:grid;place-items:center;font-size:11px;flex:none}
+.app .acts{display:flex;gap:6px;flex-wrap:wrap} .app .pill{font-size:12px;padding:3px 10px}
+.line{display:flex;align-items:center;gap:8px;padding:5px 0} .line label{display:flex;align-items:center;gap:10px;flex:1}
+.fields{display:grid;gap:8px} .fields label{display:grid;gap:2px;font-size:13px;color:var(--muted)}
+dialog.small{width:min(440px,94vw);max-height:88dvh}
 #toast{position:fixed;top:12px;left:50%;transform:translateX(-50%);background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:6px 14px;font-size:14px;z-index:30;max-width:92vw}
 #shade{position:fixed;inset:0;background:#0008;z-index:10;display:none}
 @media(max-width:1100px){
@@ -79,13 +93,12 @@ dialog textarea{width:100%;height:55vh;font:inherit;color:var(--fg);background:v
 </style>
 </head>
 <body>
-<nav id="nav" class="shut" aria-label="Historial de conversaciones">
+<nav id="nav" class="shut" aria-label="Navegación y conversaciones">
   <div class="scroll">
-    <button class="navbtn" id="new" type="button" data-i="edit">Nueva conversación</button>
     <div id="views"></div>
-    <h2>Conversaciones</h2><div id="history"></div>
+    <div id="history"></div>
   </div>
-  <div class="foot"><div class="muted" id="mode"></div><button class="navbtn" id="out" type="button" data-i="out">Salir</button></div>
+  <div class="foot"><div class="muted" id="mode"></div><button class="navbtn" id="biz" type="button" data-i="user">Mi negocio</button><button class="navbtn" id="out" type="button" data-i="out">Salir</button></div>
 </nav>
 <main>
   <header>
@@ -116,12 +129,14 @@ dialog textarea{width:100%;height:55vh;font:inherit;color:var(--fg);background:v
   <textarea id="edit" aria-label="Texto de la respuesta"></textarea>
   <div class="send"><span class="muted" style="margin-right:auto">Guardar no envía nada.</span><button type="button" class="pill" id="cancel">Cancelar</button><button type="button" class="pill solid" id="save">Guardar</button></div>
 </dialog>
+<dialog id="panel" class="small"></dialog>
+<input id="sheet" type="file" accept=".xlsx,.csv" hidden>
 <div id="toast" role="status" hidden></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 const URL_ = "https://xdofwnncvhgdcsxlslci.supabase.co", KEY = "sb_publishable_nw9_aFTrH39QTL7Qcy6wgA_myxCRuF7";
 const sb = supabase.createClient(URL_, KEY), $ = (i) => document.getElementById(i);
-const VERSION = "2026-12-24.4"; // subir en cada publicación
+const VERSION = "2026-12-25.1"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   try {
     const h = await (await fetch(location.pathname, { cache: "reload" })).text(), v = h.match(/const VERSION = "([^"]+)"/)?.[1];
@@ -134,8 +149,9 @@ let S = null, CONV = null, MSGS = [], BUSY = false, FILES = [], DICT = false, RE
 const ERR = { pro_required: "Esta función requiere Pro activo.", monthly_limit: "Alcanzaste el límite mensual.", ai_failed: "No pude responder. Probá de nuevo.",
   channel_failed: "El canal no respondió.", connector_not_configured: "Ese canal todavía no está habilitado.", cannot_regenerate: "Esa respuesta hizo cambios: no se puede regenerar.",
   voice_failed: "La voz no está disponible ahora.", voice_pending_privacy: "La voz todavía no está habilitada para datos reales.",
-  bad_attachment: "Adjunto no admitido: imagen, PDF o texto, hasta 4 MB en total." };
-const NAMES = { google_calendar: "Google Calendar", gmail: "Gmail", instagram: "Instagram" };
+  bad_attachment: "Adjunto no admitido: imagen, PDF o texto, hasta 4 MB en total.",
+  missing_name_column: "La primera fila de la planilla necesita una columna “Nombre”.", empty_sheet: "La planilla no tiene filas para importar.",
+  bad_sheet_url: "Pegá la dirección completa de la planilla de Google.", not_connected: "Primero conectá esa aplicación." };
 const ICONS = {
   panel: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>', pulse: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
   edit: '<path d="M12 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6"/><path d="M17.5 3.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z"/>',
@@ -149,7 +165,11 @@ const ICONS = {
   insta: '<rect x="4" y="4" width="16" height="16" rx="5"/><circle cx="12" cy="12" r="3.500"/><path d="M16.500 7.500h.01"/>',
   chat: '<path d="M4 5h16v11H9l-5 4z"/>', cal: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>', link: '<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>',
-  x: '<path d="M6 6l12 12M18 6L6 18"/>' };
+  x: '<path d="M6 6l12 12M18 6L6 18"/>', inbox: '<path d="M4 13l3-8h10l3 8v6H4zM4 13h5l1 3h4l1-3h5"/>',
+  grid: '<rect x="4" y="4" width="7" height="7" rx="1.500"/><rect x="13" y="13" width="7" height="7" rx="1.500"/><rect x="4" y="13" width="7" height="7" rx="1.500"/><path d="M16.500 3.500v8M12.500 7.500h8"/>',
+  dots: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>', bars: '<path d="M4 20h16M7 20v-7M12 20V5M17 20v-10"/>', tasks: '<path d="M4 7l2 2 3-3M4 16l2 2 3-3M12 8h8M12 17h8"/>',
+  doc: '<path d="M7 3h8l4 4v14H7zM15 3v4h4M10 12h6M10 16h6"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.100 2.100M16.300 16.300l2.100 2.100M18.400 5.600l-2.100 2.100M7.700 16.300l-2.100 2.100"/>',
+  sliders: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>', top: '<path d="M6 15l6-6 6 6"/>' };
 const svg = (n) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); s.innerHTML = ICONS[n]; return s; };
 document.querySelectorAll("[data-i]").forEach((e) => e.prepend(svg(e.dataset.i)));
 
@@ -301,20 +321,182 @@ function messageRow(m, group) {
 const VIEWS = {
   messages: (g) => { const list = [...S.messages].sort((a, b) => (b.urgent && b.status !== "aprobado") - (a.urgent && a.status !== "aprobado"));
     const n = list.filter((m) => m.status !== "aprobado").length;
-    return card("Mensajes", `${n} pendiente${n === 1 ? "" : "s"}`, list.map((m) => messageRow(m, g)), "No hay mensajes."); },
-  patients: (g) => card("Pacientes", `${S.patients.length}`, S.patients.map((p) => row("p" + p.id, "user", p.name,
+    return card("Bandeja", `${n} pendiente${n === 1 ? "" : "s"}`, list.map((m) => messageRow(m, g)), "No hay mensajes."); },
+  patients: (g) => card(people(), `${S.patients.length}`, S.patients.map((p) => row("p" + p.id, "user", p.name,
     [day(p.updated_at), p.contact].filter(Boolean).join(" · "), p.interest, p.stage, "",
-    [el("div", "muted", "Próximo paso"), el("p", "", p.next_step || "Sin definir"), el("div", "muted", "Notas"), el("p", "", p.notes || "Sin notas")], g)), "Todavía no hay pacientes. Pedime que cargue uno."),
+    [el("div", "muted", "Próximo paso"), el("p", "", p.next_step || "Sin definir"), el("div", "muted", "Notas"), el("p", "", p.notes || "Sin notas")], g)), `Todavía no hay ${people().toLowerCase()}. Pedime que cargue uno o importá tu planilla desde Conectores.`),
   agenda: (g) => card("Agenda", `${S.appointments.length} turno${S.appointments.length === 1 ? "" : "s"}`, S.appointments.map((a) => row("a" + a.id, "cal", a.patient || "Sin paciente",
     stamp(a.starts_at), a.kind, a.status, "",
-    [el("p", "", new Date(a.starts_at).toLocaleString("es-AR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hour12: false })), el("p", "muted", "Para cambiarlo o anularlo, pedíselo a AIRA.")], g)), "No hay turnos reservados."),
-  channels: () => card("Canales", "", Object.entries(NAMES).map(([k, n]) => {
-    const on = S.connections.includes(k);
-    return el("div", "send", el("span", "", n + (on ? " · conectado" : "")), el("span", "sp"), on
-      ? btn("pill", "Desconectar", async () => { await api("/disconnect", "POST", { provider: k }); await refresh(); rerender(); })
-      : btn("pill", "Conectar", async () => location.assign((await api(`/connect/${k}`, "POST")).url)));
-  }).concat([el("div", "muted", "WhatsApp: todavía no disponible.")]), ""),
+    [el("p", "", new Date(a.starts_at).toLocaleString("es-AR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hour12: false })), el("p", "", worth(a)), el("p", "muted", "Para cambiarlo o anularlo, pedíselo a AIRA.")], g)), "No hay turnos reservados."),
+  connectors: () => catalog(),
+  sales: (g) => { const v = S.sales, open = stages().filter((x) => x.n);
+    return card("Ventas", "últimos 30 días", [
+      el("p", "", Object.keys(v.totals).length ? Object.entries(v.totals).map(([c, t]) => `Reservado ${cash(t.booked, c)} · Cobrado registrado ${cash(t.collected, c)}`).join("\n") : "Todavía no hay valores cargados en las reservas."),
+      el("div", "muted", `${v.bookings} reserva${v.bookings === 1 ? "" : "s"}${v.without_value ? ` · ${v.without_value} sin valor` : ""}. Reservar no es cobrar: pedile a AIRA que registre cada valor y cada cobro.`),
+      el("h2", "", "Oportunidades abiertas"), ...(open.length ? open.map((x) => el("div", "line", el("span", "", x.stage), el("span", "sp"), el("b", "", String(x.n)))) : [el("div", "muted", "Sin oportunidades abiertas.")]),
+      ...v.rows.filter((r) => r.amount !== null || r.collected).map((r) => row("v" + r.id, "bars", r.patient || "Sin nombre", stamp(r.starts_at), r.kind, "", "", [el("p", "", worth(r))], g))], ""); },
+  tasks: (g) => { const list = S.patients.filter((p) => p.next_step && p.stage !== "cerrado");
+    return card("Tareas", `${list.length}`, list.map((p) => row("t" + p.id, "tasks", p.next_step, p.name, "", p.stage, "", [el("div", "muted", "Notas"), el("p", "", p.notes || "Sin notas"), el("p", "muted", "Para cambiarla, pedíselo a AIRA.")], g)), "No hay próximos pasos pendientes."); },
+  documents: () => card("Documentos", "Próximamente", [el("div", "muted", "El archivo de documentos todavía no está disponible. Hoy podés adjuntar un PDF, una imagen o un texto en la conversación para que AIRA lo lea; no se guarda.")], ""),
 };
+
+/* ── Negocio, ventas y resumen ── */
+const people = () => (["spa", "bienestar", "belleza"].includes(S?.config.industry) ? "Clientes" : "Pacientes");
+const cash = (n, c) => `${c} ${Number(n).toLocaleString("es-AR", { maximumFractionDigits: 2 })}`;
+const worth = (a) => a.amount === null || a.amount === undefined ? (a.collected ? `Cobrado registrado ${cash(a.collected, a.currency)}` : "Sin valor cargado") : `Reservado ${cash(a.amount, a.currency)} · Cobrado registrado ${cash(a.collected, a.currency)}`;
+const stages = () => ["consulta", "evaluación", "presupuesto"].map((stage) => ({ stage, n: S.patients.filter((p) => p.stage === stage).length }));
+let DEMO = false;
+function summary() {
+  const today = new Date().toDateString(), pending = S.messages.filter((m) => m.status !== "aprobado"), urgent = pending.filter((m) => m.urgent).length;
+  const totals = Object.entries(S.sales.totals);
+  const all = {
+    today: ["Turnos de hoy", S.appointments.filter((a) => new Date(a.starts_at).toDateString() === today).length, "", "agenda"],
+    opportunities: ["Oportunidades", stages().reduce((a, x) => a + x.n, 0), "en consulta o presupuesto", "sales"],
+    attention: ["Requieren tu atención", pending.length, urgent ? `${urgent} urgente${urgent === 1 ? "" : "s"}` : "", "messages"],
+    value: ["Reservas · 30 días", totals.length ? totals.map(([c, t]) => cash(t.booked, c)).join(" + ") : "—", totals.length ? "Cobrado " + totals.map(([c, t]) => cash(t.collected, c)).join(" + ") : "sin valor cargado", "sales"] };
+  const show = S.prefs.summary ?? Object.keys(all);
+  if (!show.length) return null;
+  return el("div", "", el("div", "stats", ...show.map((k) => { const [label, n, sub, v] = all[k]; const b = btn("stat", "", () => view(v));
+    b.append(el("span", "muted", label), el("b", "", String(n)), el("span", "muted", sub)); return b; })), DEMO ? el("div", "muted", "Datos de demostración (ficticios).") : null, el("br"));
+}
+
+/* ── Catálogo de conectores: el estado que se muestra es el real ── */
+const APPS = [ // id, nombre, categoría, estado cuando no hay conexión propia
+  ["whatsapp", "WhatsApp Business", "Comunicación", "En preparación: requiere aprobación de Meta"], ["instagram", "Instagram", "Comunicación"], ["messenger", "Messenger", "Comunicación"],
+  ["gmail", "Gmail", "Comunicación"], ["outlook", "Outlook", "Comunicación"], ["google_calendar", "Google Calendar", "Agenda"], ["calendly", "Calendly", "Agenda"],
+  ["fresha", "Fresha", "Agenda"], ["booksy", "Booksy", "Agenda"], ["mindbody", "Mindbody", "Agenda"], ["hubspot", "HubSpot", "CRM"], ["kommo", "Kommo", "CRM"],
+  ["zoho", "Zoho", "CRM"], ["pipedrive", "Pipedrive", "CRM"], ["salesforce", "Salesforce", "CRM"], ["excel", "Excel", "Documentos"], ["google_sheets", "Google Sheets", "Documentos"],
+  ["google_drive", "Google Drive", "Documentos"], ["onedrive", "OneDrive", "Documentos"]];
+const ABOUT = { instagram: "Recibe mensajes y envía lo que aprobás.", gmail: "Lee la bandeja principal y envía lo que aprobás.", google_calendar: "Ve tus horarios ocupados.",
+  google_sheets: "Importa clientes desde una planilla.", excel: "Importa .xlsx o .csv y exporta tus fichas." };
+function appTile([id, name, , state]) {
+  const on = S.connections.includes(id), ready = id === "excel" || !!S.channels_ready[id];
+  const acts = [], again = async () => { await refresh(); rerender(); };
+  if (id === "excel") acts.push(btn("pill", "Importar", () => $("sheet").click()), btn("pill", "Exportar", exportSheet));
+  else if (on) {
+    if (id === "google_sheets") acts.push(btn("pill", "Importar", sheetDialog));
+    acts.push(btn("pill", "Desconectar", async () => { await api("/disconnect", "POST", { provider: id }); await again(); }));
+  } else if (ready) acts.push(btn("pill", "Conectar", async () => location.assign((await api(`/connect/${id}`, "POST")).url)));
+  const mark = { instagram: svg("insta"), gmail: svg("mail"), google_calendar: svg("cal") }[id] ?? name.slice(0, 2);
+  const t = el("div", "app", el("div", "head", el("span", "mono", mark), el("span", "", name)),
+    el("div", "muted", on ? "Conectado" : ready ? "Disponible" : state ?? "En la hoja de ruta"), ABOUT[id] && ready ? el("div", "muted", ABOUT[id]) : null, el("div", "acts", ...acts));
+  t.dataset.q = name.toLowerCase(); return t;
+}
+function catalog() {
+  const search = el("input"); search.type = "search"; search.placeholder = "Buscar aplicación"; search.setAttribute("aria-label", "Buscar aplicación");
+  const groups = ["Comunicación", "Agenda", "CRM", "Documentos"].map((c) => el("section", "", el("h2", "", c), el("div", "grid", ...APPS.filter((a) => a[2] === c).map(appTile))));
+  search.oninput = () => groups.forEach((g) => { const tiles = [...g.querySelectorAll(".app")]; tiles.forEach((t) => (t.hidden = !t.dataset.q.includes(search.value.trim().toLowerCase()))); g.hidden = tiles.every((t) => t.hidden); });
+  return card("Conectores", `${S.connections.length} conectado${S.connections.length === 1 ? "" : "s"}`, [search, ...groups], "");
+}
+const connectCard = (id) => { const a = APPS.find((x) => x[0] === id); return a ? card("Conectar", a[1], [appTile(a)], "") : null; };
+
+/* ── Planillas (sin librerías externas) ── */
+async function readSheet(file) {
+  if (file.size > 4e6) throw new Error("La planilla supera los 4 MB.");
+  if (!/\.xlsx$/i.test(file.name)) {
+    const text = (await file.text()).replace(/^\uFEFF/, ""), first = text.split("\n")[0], sep = first.split(";").length > first.split(",").length ? ";" : ",";
+    const rows = [[""]]; let quoted = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i], r = rows.at(-1);
+      if (quoted) { if (c === '"' && text[i + 1] === '"') { r[r.length - 1] += '"'; i++; } else if (c === '"') quoted = false; else r[r.length - 1] += c; }
+      else if (c === '"') quoted = true; else if (c === sep) r.push(""); else if (c === "\n") rows.push([""]); else if (c !== "\r") r[r.length - 1] += c;
+    }
+    return rows.filter((r) => r.some(Boolean)).slice(0, 501);
+  }
+  const buf = await file.arrayBuffer(), v = new DataView(buf), str = (o, n) => new TextDecoder().decode(new Uint8Array(buf, o, n));
+  let e = buf.byteLength - 22; while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error("No pude leer ese archivo de Excel.");
+  const files = {};
+  for (let i = 0, p = v.getUint32(e + 16, true); i < v.getUint16(e + 10, true); i++) {
+    const method = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), n = v.getUint16(p + 28, true), local = v.getUint32(p + 42, true);
+    files[str(p + 46, n)] = { method, size, start: local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true) };
+    p += 46 + n + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+  }
+  const xml = async (name) => { const f = files[name]; if (!f) return null; let blob = new Blob([new Uint8Array(buf, f.start, f.size)]);
+    if (f.method === 8) blob = await new Response(blob.stream().pipeThrough(new DecompressionStream("deflate-raw"))).blob();
+    return new DOMParser().parseFromString(await blob.text(), "application/xml"); };
+  const text = (n) => [...n.getElementsByTagName("t")].map((t) => t.textContent).join("");
+  const shared = [...((await xml("xl/sharedStrings.xml"))?.getElementsByTagName("si") ?? [])].map(text);
+  const sheet = await xml(Object.keys(files).filter((n) => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort()[0]);
+  return [...(sheet?.getElementsByTagName("row") ?? [])].slice(0, 501).map((r) => {
+    const out = [];
+    for (const c of r.getElementsByTagName("c")) {
+      const col = [...(c.getAttribute("r") ?? "A").replace(/\d/g, "")].reduce((a, x) => a * 26 + x.charCodeAt(0) - 64, 0) - 1;
+      const raw = c.getElementsByTagName("v")[0]?.textContent ?? "", t = c.getAttribute("t");
+      if (col >= 0 && col < 26) out[col] = t === "s" ? shared[+raw] ?? "" : t === "inlineStr" ? text(c) : raw;
+    }
+    return Array.from(out, (x) => x ?? "");
+  });
+}
+async function imported(r) { toast(`Importadas ${r.added} fichas${r.skipped ? ` · ${r.skipped} ya existían o sin nombre` : ""}.`); await refresh(); rerender(); }
+$("sheet").onchange = async () => {
+  const f = $("sheet").files[0]; $("sheet").value = "";
+  if (f) try { await imported(await api("/app/import", "POST", { rows: await readSheet(f) })); } catch (e) { toast(e.message); }
+};
+function exportSheet() {
+  const safe = (v) => { let t = String(v ?? ""); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return `"${t.replaceAll('"', '""')}"`; };
+  const rows = [["Nombre", "Contacto", "Interés", "Etapa", "Próximo paso", "Notas"], ...S.patients.map((p) => [p.name, p.contact, p.interest, p.stage, p.next_step, p.notes])];
+  const a = el("a"); a.href = URL.createObjectURL(new Blob(["\uFEFF" + rows.map((r) => r.map(safe).join(";")).join("\r\n")], { type: "text/csv" }));
+  a.download = `${people().toLowerCase()}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/* ── Diálogos: planilla de Google, configuración y personalización ── */
+function dialog(title, body, onSave, label = "Guardar") {
+  const d = $("panel");
+  d.replaceChildren(el("strong", "", title), ...body, el("div", "send", btn("pill", "Cancelar", () => d.close()), btn("pill solid", label, async () => { await onSave(); d.close(); })));
+  d.setAttribute("aria-label", title); d.showModal();
+}
+function field(label, value, options) {
+  const i = el(options ? "select" : "input");
+  if (options) options.forEach(([v, t]) => { const o = el("option", "", t); o.value = v; i.append(o); });
+  i.value = value ?? ""; return [el("label", "", label, i), i];
+}
+function sheetDialog() {
+  const [l, i] = field("Dirección de la planilla (la primera fila son los encabezados)", "");
+  dialog("Importar desde Google Sheets", [el("div", "fields", l)], async () => imported(await api("/app/import", "POST", { sheet_url: i.value })), "Importar");
+}
+function settings() {
+  const c = S.config, f = [["practice_name", "Nombre del negocio"], ["professional", "Profesional o responsable"], ["industry", "Rubro", [["", "Medicina"], ["estetica", "Medicina estética"], ["spa", "Spa"], ["bienestar", "Bienestar"], ["belleza", "Belleza"]]],
+    ["city", "Ciudad"], ["country", "País"], ["languages", "Idiomas"], ["tone", "Tono de las respuestas"]].map(([k, label, o]) => [k, ...field(label, k === "industry" && c[k] === "medicina" ? "" : c[k], o)]);
+  const link = el("a", "muted", "Servicios, precios y suscripción"); link.href = "../";
+  dialog("Configuración", [el("div", "fields", ...f.map((x) => x[1])), link], async () => {
+    await api("/config", "PUT", { ...c, ...Object.fromEntries(f.map(([k, , i]) => [k, i.value])), ...(f[2][2].value ? {} : { industry: "medicina" }) });
+    await refresh(); navigation(); rerender(); toast("Guardado");
+  });
+}
+const ITEMS = { new: ["edit", "Nuevo"], inbox: ["inbox", "Bandeja", "messages"], agenda: ["cal", "Agenda", "agenda"], clients: ["user", "Clientes", "patients"], connectors: ["grid", "Conectores", "connectors"],
+  sales: ["bars", "Ventas", "sales"], tasks: ["tasks", "Tareas", "tasks"], documents: ["doc", "Documentos", "documents"], settings: ["gear", "Configuración"] };
+const DEFAULT_SIDE = ["new", "inbox", "agenda", "clients", "connectors"];
+const SUMMARY_NAMES = { today: "Turnos de hoy", opportunities: "Oportunidades", attention: "Requieren tu atención", value: "Valor de reservas" };
+function customize() {
+  const visible = S.prefs.side ?? DEFAULT_SIDE, sum = S.prefs.summary ?? Object.keys(SUMMARY_NAMES);
+  const order = [...visible, ...Object.keys(ITEMS).filter((k) => !visible.includes(k))];
+  const list = el("div", ""), checks = {};
+  const paint = () => list.replaceChildren(...order.map((k, i) => {
+    const up = icon("top", "Subir " + name(k), () => { [order[i - 1], order[i]] = [order[i], order[i - 1]]; paint(); }), down = icon("chev", "Bajar " + name(k), () => { [order[i + 1], order[i]] = [order[i], order[i + 1]]; paint(); });
+    up.style.visibility = i ? "" : "hidden"; down.style.visibility = i < order.length - 1 ? "" : "hidden";
+    return el("div", "line", el("label", "", checks[k], svg(ITEMS[k][0]), name(k)), up, down);
+  }));
+  const box = (on) => { const c = el("input"); c.type = "checkbox"; c.checked = on; return c; };
+  order.forEach((k) => (checks[k] = box(visible.includes(k)))); paint();
+  const boxes = Object.fromEntries(Object.keys(SUMMARY_NAMES).map((k) => [k, box(sum.includes(k))]));
+  dialog("Personalizar", [el("h2", "", "Barra lateral"), list, el("h2", "", "Resumen de inicio"), ...Object.entries(SUMMARY_NAMES).map(([k, n]) => el("div", "line", el("label", "", boxes[k], n)))], async () => {
+    S.prefs = (await api("/app/prefs", "POST", { side: order.filter((k) => checks[k].checked), summary: Object.keys(boxes).filter((k) => boxes[k].checked) })).prefs;
+    navigation(); rerender(); toast("Preferencias guardadas");
+  });
+}
+const name = (k) => (k === "clients" ? people() : ITEMS[k][1]);
+let MORE = false;
+function navigation() {
+  const item = (k) => { const [ic, , v] = ITEMS[k];
+    const b = btn("navbtn", name(k), () => k === "new" ? openConv(null) : k === "settings" ? settings() : view(v)); b.prepend(svg(ic));
+    if (k === "documents") b.append(el("span", "soon", "pronto")); return b; };
+  const visible = S.prefs.side ?? DEFAULT_SIDE;
+  const more = btn("navbtn", "Más", () => { MORE = !MORE; navigation(); }); more.prepend(svg("dots")); more.setAttribute("aria-expanded", MORE);
+  const tune = btn("navbtn", "Personalizar", customize); tune.prepend(svg("sliders"));
+  $("views").replaceChildren(...visible.map(item), more, ...(MORE ? [el("div", "", ...Object.keys(ITEMS).filter((k) => !visible.includes(k)).map(item), tune)] : []));
+  $("views").lastElementChild.id = MORE ? "more" : "";
+}
 
 /* ── Conversación ── */
 function aiNode(m, i) {
@@ -325,7 +507,10 @@ function aiNode(m, i) {
     icon("edit", "Abrir editor", () => edit(m.content, async (t) => { await api("/app/edit", "POST", { conversation_id: CONV, index: i, text: t }); m.content = t; rerender(); })),
     rating(`conv:${CONV}:${i}`), reader(() => m.content),
     last && !m.wrote && !MSGS[i - 1]?.files?.length ? icon("redo", "Regenerar", () => ask({ regenerate: true })) : null));
-  (m.show ?? []).forEach((v) => VIEWS[v] && n.append(VIEWS[v](`g${i}-${v}`)));
+  (m.show ?? []).forEach((v) => {
+    const node = v.startsWith("connect:") ? connectCard(v.slice(8)) : VIEWS[v === "channels" ? "connectors" : v]?.(`g${i}-${v}`);
+    if (node) n.append(node);
+  });
   return n;
 }
 const EXTRA = []; // vistas abiertas desde el menú (no se guardan)
@@ -335,8 +520,8 @@ function rerender() {
   EXTRA.forEach((v, i) => nodes.push(VIEWS[v](`x${i}-${v}`)));
   if (!nodes.length && S) {
     const n = S.messages.filter((m) => m.status !== "aprobado").length;
-    nodes.push(el("div", "empty", el("h1", "", `Hola${S.config.professional ? ", " + S.config.professional : ""}. ¿En qué te ayudo?`),
-      el("div", "sugs", btn("pill", n ? `Mensajes pendientes (${n})` : "Mensajes", () => view("messages")), btn("pill", "Mi agenda", () => view("agenda")), btn("pill", "Mis pacientes", () => view("patients")))));
+    nodes.push(el("div", "empty", el("h1", "", `Hola${S.config.professional ? ", " + S.config.professional : ""}. ¿En qué te ayudo?`), summary(),
+      el("div", "sugs", btn("pill", n ? `Mensajes pendientes (${n})` : "Mensajes", () => view("messages")), btn("pill", "Mi agenda", () => view("agenda")), btn("pill", "Mis " + people().toLowerCase(), () => view("patients")))));
   }
   $("chat").replaceChildren(...nodes);
   document.querySelectorAll("details.row").forEach((d) => { if (open.includes(d.name + "|" + d.dataset.key)) d.open = true; });
@@ -350,7 +535,7 @@ function drawer(id, open) {
 }
 async function view(name) {
   if (narrow()) drawer("nav", false);
-  await refresh(); const i = EXTRA.indexOf(name); if (i >= 0) EXTRA.splice(i, 1); EXTRA.push(name); rerender();
+  await refresh(); EXTRA.length = 0; EXTRA.push(name); rerender();
   $("chat").lastElementChild.scrollIntoView({ block: "start" });
 }
 async function openConv(id) {
@@ -359,10 +544,28 @@ async function openConv(id) {
   if (!id) { CONV = null; MSGS = []; } else { const c = await api("/app/conversation", "POST", { id }); CONV = c.id; MSGS = c.messages; }
   history_(); rerender(); toEnd();
 }
+let MENU = null, ARMED = null; // conversación con opciones abiertas / pendiente de confirmar borrado
+async function change(c, body) {
+  await api("/app/conversation/update", "POST", { id: c.id, ...body }); MENU = ARMED = null; await refresh();
+  if (body.delete && c.id === CONV) await openConv(null);
+}
+function rename(c) {
+  const [l, i] = field("Nombre", c.title); i.maxLength = 60;
+  dialog("Renombrar conversación", [el("div", "fields", l)], async () => { if (i.value.trim()) await change(c, { title: i.value.trim() }); });
+}
 function history_() {
-  $("history").replaceChildren(...(S.conversations.length ? S.conversations.map((c) => {
-    const b = btn("navbtn", c.title || "Conversación", () => openConv(c.id)); b.title = `${c.title} · ${day(c.updated_at)}`; b.setAttribute("aria-current", c.id === CONV); return b;
-  }) : [el("div", "muted", "Todavía no hay conversaciones.")]));
+  const one = (c) => {
+    const b = btn("navbtn", c.title || "Conversación", () => openConv(c.id)); b.title = `${c.title} · ${day(c.updated_at)}`; b.setAttribute("aria-current", c.id === CONV);
+    const more = icon("dots", "Opciones de " + (c.title || "la conversación"), () => { MENU = MENU === c.id ? null : c.id; ARMED = null; history_(); });
+    const line = el("div", "conv", b, more);
+    if (MENU !== c.id) return line;
+    return el("div", "", line, el("div", "menu",
+      btn("pill", c.pinned ? "Desfijar" : "Fijar", () => change(c, { pinned: !c.pinned })), btn("pill", "Renombrar", () => rename(c)),
+      btn("pill", ARMED === c.id ? "Confirmar eliminación" : "Eliminar", () => { if (ARMED === c.id) return change(c, { delete: true }); ARMED = c.id; history_(); })));
+  };
+  const pinned = S.conversations.filter((c) => c.pinned), recent = S.conversations.filter((c) => !c.pinned);
+  $("history").replaceChildren(...(pinned.length ? [el("h2", "", "Fijados"), ...pinned.map(one)] : []), el("h2", "", "Recientes"),
+    ...(recent.length ? recent.map(one) : [el("div", "muted", "Todavía no hay conversaciones.")]));
 }
 
 /* ── HYDRA: solo lo relevante; la rutina, agrupada ── */
@@ -445,9 +648,7 @@ if (window.RTCPeerConnection && navigator.mediaDevices?.getUserMedia) {
 }
 
 /* ── Paneles ── */
-$("views").append(...[["messages", "chat", "Mensajes"], ["agenda", "cal", "Agenda"], ["patients", "user", "Pacientes"], ["channels", "link", "Canales"]]
-  .map(([v, ic, label]) => { const b = btn("navbtn", label, () => view(v)); b.prepend(svg(ic)); return b; }));
-$("new").onclick = () => openConv(null);
+$("biz").onclick = () => settings();
 $("navBtn").onclick = () => drawer("nav", $("nav").classList.contains("shut"));
 $("sideBtn").onclick = () => drawer("aside", $("aside").classList.contains("shut"));
 $("shade").onclick = () => { drawer("nav", false); drawer("aside", false); };
@@ -461,9 +662,10 @@ $("out").onclick = async () => { await sb.auth.signOut(); location.replace("../"
     const me = await api("/me");
     if (!me.active) return location.replace("../");
     if (!narrow()) drawer("nav", true);
-    await refresh();
-    $("mode").textContent = me.env === "sandbox" ? "Demostración · datos ficticios" : "";
-    if (location.search.includes("canal=conectado")) { history.replaceState(null, "", location.pathname); EXTRA.push("channels"); toast("Canal conectado."); }
+    DEMO = me.env === "sandbox";
+    await refresh(); navigation();
+    $("mode").textContent = DEMO ? "Demostración · datos ficticios" : "";
+    if (location.search.includes("canal=conectado")) { history.replaceState(null, "", location.pathname); EXTRA.push("connectors"); toast("Aplicación conectada."); }
     rerender(); ready();
     const pull = async () => { if (document.hidden || BUSY || !S.connections.length) return; try { if ((await api("/app/sync", "POST")).nuevos) { await refresh(); rerender(); } } catch {} };
     pull(); setInterval(pull, 180000);
