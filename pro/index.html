@@ -22,6 +22,18 @@ button.ghost{background:none;color:var(--accent)} button:disabled{opacity:.5}
 <main>
 <h1>AIRA ADAPTIVE PRO</h1>
 <p><strong>USD 299 por mes.</strong> Suscripción con renovación automática; podés cancelarla vos mismo cuando quieras.</p>
+<form id="auth">
+  <h2>Tu cuenta profesional</h2>
+  <p><button id="google" type="button">Continuar con Google</button></p>
+  <p class="muted">Al continuar declarás que sos responsable o personal autorizado de un negocio de medicina, estética, spa, bienestar o belleza, y aceptás los <a href="../terms/">Términos</a>, la <a href="../privacy/">Privacidad</a> y las <a href="terms/">condiciones de AIRA Pro</a>.</p>
+  <p class="muted">O con tu email:</p>
+  <label>Nombre y apellido (solo para crear la cuenta)<input id="name" autocomplete="name"></label>
+  <label>Email<input id="email" type="email" required autocomplete="email"></label>
+  <label>Contraseña (10 caracteres o más)<input id="pass" type="password" required minlength="10" autocomplete="current-password"></label>
+  <label><input id="decl" type="checkbox">Soy responsable o personal autorizado de un negocio de medicina, estética, spa, bienestar o belleza, cuento con las habilitaciones que exija mi actividad y acepto los <a href="../terms/">Términos</a> y la <a href="../privacy/">Privacidad</a>, y las <a href="terms/">condiciones de AIRA Pro</a>.</label>
+  <p><button type="submit" value="signup">Crear cuenta</button> <button type="submit" value="login" class="ghost" formnovalidate>Ya tengo cuenta</button></p>
+  <p><button id="forgot" type="button" class="ghost">Olvidé mi contraseña</button></p>
+</form>
 <h2>Qué incluye hoy</h2>
 <ul>
   <li>AIRA por chat, dictado y conversación por voz natural, con borradores de respuesta (HYDRA) que vos revisás y enviás.</li>
@@ -39,18 +51,6 @@ button.ghost{background:none;color:var(--accent)} button:disabled{opacity:.5}
 <p id="mode" class="muted"></p>
 <p id="msg" role="status"></p>
 
-<form id="auth">
-  <h2>Tu cuenta profesional</h2>
-  <p><button id="google" type="button">Continuar con Google</button></p>
-  <p class="muted">Al continuar declarás que sos responsable o personal autorizado de un negocio de medicina, estética, spa, bienestar o belleza, y aceptás los <a href="../terms/">Términos</a>, la <a href="../privacy/">Privacidad</a> y las <a href="terms/">condiciones de AIRA Pro</a>.</p>
-  <p class="muted">O con tu email:</p>
-  <label>Nombre y apellido (solo para crear la cuenta)<input id="name" autocomplete="name"></label>
-  <label>Email<input id="email" type="email" required autocomplete="email"></label>
-  <label>Contraseña (10 caracteres o más)<input id="pass" type="password" required minlength="10" autocomplete="current-password"></label>
-  <label><input id="decl" type="checkbox">Soy responsable o personal autorizado de un negocio de medicina, estética, spa, bienestar o belleza, cuento con las habilitaciones que exija mi actividad y acepto los <a href="../terms/">Términos</a> y la <a href="../privacy/">Privacidad</a>, y las <a href="terms/">condiciones de AIRA Pro</a>.</label>
-  <p><button type="submit" value="signup">Crear cuenta</button> <button type="submit" value="login" class="ghost" formnovalidate>Ya tengo cuenta</button></p>
-  <p><button id="forgot" type="button" class="ghost">Olvidé mi contraseña</button></p>
-</form>
 
 <form id="newpass" hidden>
   <input id="user2" type="email" autocomplete="username" readonly hidden>

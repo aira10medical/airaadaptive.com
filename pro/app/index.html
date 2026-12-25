@@ -137,7 +137,7 @@ dialog.small .send:last-child{position:sticky;bottom:-18px;background:var(--pane
 <script>
 const URL_ = "https://xdofwnncvhgdcsxlslci.supabase.co", KEY = "sb_publishable_nw9_aFTrH39QTL7Qcy6wgA_myxCRuF7";
 const sb = supabase.createClient(URL_, KEY), $ = (i) => document.getElementById(i);
-const VERSION = "2026-12-25.6"; // subir en cada publicación
+const VERSION = "2026-12-25.7"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   try {
     const h = await (await fetch(location.pathname, { cache: "reload" })).text(), v = h.match(/const VERSION = "([^"]+)"/)?.[1];
@@ -484,6 +484,14 @@ function settings() {
     await refresh(); navigation(); rerender(); toast("Guardado");
   });
 }
+/** Primer uso: lo que falta para empezar, a un clic. Desaparece cuando ya está hecho. */
+function firstSteps() {
+  const out = [], google = async () => location.assign((await api("/connect/google", "POST")).url);
+  if (!S.config.practice_name) out.push(btn("pill", "Configurar mi negocio", () => ask({ text: "Quiero configurar mi negocio." })));
+  if (!["gmail", "google_calendar"].some((c) => S.connections.includes(c))) out.push(btn("pill", "Conectar Google", google));
+  if (!S.connections.includes("whatsapp")) out.push(btn("pill", "Conectar WhatsApp", whatsappDialog));
+  return out;
+}
 const ITEMS = { new: ["edit", "Nuevo"], inbox: ["inbox", "Bandeja", "messages"], agenda: ["cal", "Agenda", "agenda"], clients: ["user", "Clientes", "patients"], connectors: ["grid", "Conectores", "connectors"],
   sales: ["bars", "Ventas", "sales"], tasks: ["tasks", "Tareas", "tasks"], documents: ["doc", "Documentos", "documents"], settings: ["gear", "Configuración"] };
 const DEFAULT_SIDE = ["new", "inbox", "agenda", "clients"];
@@ -541,7 +549,7 @@ function rerender() {
   if (!nodes.length && S) {
     const n = S.messages.filter((m) => m.status !== "aprobado").length;
     nodes.push(el("div", "empty", el("h1", "", `Hola${S.config.professional ? ", " + S.config.professional : ""}. ¿En qué te ayudo?`), summary(),
-      el("div", "sugs", btn("pill", n ? `Mensajes pendientes (${n})` : "Mensajes", () => view("messages")), btn("pill", "Mi agenda", () => view("agenda")), btn("pill", "Mis " + people().toLowerCase(), () => view("patients")))));
+      el("div", "sugs", ...firstSteps(), btn("pill", n ? `Mensajes pendientes (${n})` : "Mensajes", () => view("messages")), btn("pill", "Mi agenda", () => view("agenda")), btn("pill", "Mis " + people().toLowerCase(), () => view("patients")))));
   }
   $("chat").replaceChildren(...nodes);
   document.querySelectorAll("details.row").forEach((d) => { if (open.includes(d.name + "|" + d.dataset.key)) d.open = true; });
