@@ -137,7 +137,7 @@ dialog.small .send:last-child{position:sticky;bottom:-18px;background:var(--pane
 <script>
 const URL_ = "https://xdofwnncvhgdcsxlslci.supabase.co", KEY = "sb_publishable_nw9_aFTrH39QTL7Qcy6wgA_myxCRuF7";
 const sb = supabase.createClient(URL_, KEY), $ = (i) => document.getElementById(i);
-const VERSION = "2026-12-25.9"; // subir en cada publicación
+const VERSION = "2026-12-25.10"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   try {
     const h = await (await fetch(location.pathname, { cache: "reload" })).text(), v = h.match(/const VERSION = "([^"]+)"/)?.[1];
@@ -465,7 +465,36 @@ function sheetDialog() {
     toast(`${r.created} fichas nuevas · ${r.updated} actualizadas · ${r.appended} agregadas a la planilla.`); await refresh(); rerender();
   }, "Sincronizar");
 }
+// ───── WhatsApp en un clic (Embedded Signup de Meta) ─────
+let WA_INFO = null;
+addEventListener("message", (e) => {
+  if (!/^https:\/\/(www|web)\.facebook\.com$/.test(e.origin)) return;
+  try { const d = JSON.parse(e.data); if (d.type === "WA_EMBEDDED_SIGNUP" && String(d.event).startsWith("FINISH")) WA_INFO = { ...d.data, coexistence: d.event === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING" }; } catch { /* otros mensajes */ }
+});
+/** El SDK se carga antes del toque: así el navegador no bloquea la ventana. */
+function loadMeta() {
+  if (!S.meta_signup || document.getElementById("fbsdk")) return;
+  window.fbAsyncInit = () => FB.init({ appId: S.meta_signup.app_id, version: "v27.0", xfbml: false, autoLogAppEvents: false });
+  const js = el("script"); js.id = "fbsdk"; js.async = true; js.crossOrigin = "anonymous"; js.src = "https://connect.facebook.net/en_US/sdk.js";
+  document.head.append(js);
+}
+function whatsappSignup() {
+  if (!window.FB) return toast("Cargando WhatsApp… tocá de nuevo en un momento.");
+  WA_INFO = null;
+  FB.login((r) => {
+    const code = r.authResponse?.code;
+    if (!code) return;
+    (async () => {
+      for (let i = 0; i < 20 && !WA_INFO; i++) await new Promise((ok) => setTimeout(ok, 250));
+      if (!WA_INFO) return toast("No se completó la conexión. Probá de nuevo.");
+      await api("/app/whatsapp/signup", "POST", { code, waba_id: WA_INFO.waba_id, phone_number_id: WA_INFO.phone_number_id, coexistence: WA_INFO.coexistence });
+      await refresh(); rerender(); toast("WhatsApp conectado. Para iniciar conversaciones, agregá un medio de pago en tu WhatsApp Manager.");
+    })().catch((e) => toast(e.message));
+  }, { config_id: S.meta_signup.config_id, response_type: "code", override_default_response_type: true,
+    extras: { setup: {}, featureType: "whatsapp_business_app_onboarding", sessionInfoVersion: "3" } });
+}
 function whatsappDialog() {
+  if (S.meta_signup) return whatsappSignup();
   const [l, key] = field("Clave API de 360dialog de tu negocio", ""); key.type = "password"; key.autocomplete = "off";
   const test = el("input"); test.type = "checkbox";
   dialog("Conectar WhatsApp Business", [el("div", "muted", "¿Querés seguir usando tu número habitual? En 360dialog elegí «Add channel», marcá «Business App» y escaneá el código con tu WhatsApp Business (la app tiene que llevar al menos 7 días en uso). Después pegá acá la clave."), el("div", "fields", l), el("div", "line", el("label", "", test, "Es una clave de prueba (sandbox)")),
@@ -614,6 +643,7 @@ function feed() {
 }
 async function refresh() {
   S = await api("/app/state");
+  loadMeta();
   $("who").textContent = S.config.practice_name ?? "";
   feed(); history_();
 }
