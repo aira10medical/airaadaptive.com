@@ -136,7 +136,7 @@ dialog.small{width:min(440px,94vw);max-height:88dvh} dialog.small .send{position
 <script>
 const URL_ = "https://xdofwnncvhgdcsxlslci.supabase.co", KEY = "sb_publishable_nw9_aFTrH39QTL7Qcy6wgA_myxCRuF7";
 const sb = supabase.createClient(URL_, KEY), $ = (i) => document.getElementById(i);
-const VERSION = "2026-12-25.2"; // subir en cada publicación
+const VERSION = "2026-12-25.3"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   try {
     const h = await (await fetch(location.pathname, { cache: "reload" })).text(), v = h.match(/const VERSION = "([^"]+)"/)?.[1];
@@ -365,9 +365,9 @@ const APPS = [ // id, nombre, categoría, estado cuando no hay conexión propia
   ["whatsapp", "WhatsApp Business", "Comunicación", "En preparación: requiere aprobación de Meta"], ["instagram", "Instagram", "Comunicación"], ["messenger", "Messenger", "Comunicación"],
   ["gmail", "Gmail", "Comunicación"], ["outlook", "Outlook", "Comunicación"], ["google_calendar", "Google Calendar", "Agenda"], ["calendly", "Calendly", "Agenda"],
   ["fresha", "Fresha", "Agenda"], ["booksy", "Booksy", "Agenda"], ["mindbody", "Mindbody", "Agenda"], ["hubspot", "HubSpot", "CRM"], ["kommo", "Kommo", "CRM"],
-  ["zoho", "Zoho", "CRM"], ["pipedrive", "Pipedrive", "CRM"], ["salesforce", "Salesforce", "CRM"], ["excel", "Excel", "Documentos"], ["google_sheets", "Google Sheets", "Documentos"],
+  ["zoho", "Zoho", "CRM"], ["pipedrive", "Pipedrive", "CRM"], ["salesforce", "Salesforce", "CRM"], ["excel", "Excel", "Documentos"], ["google_sheets", "Google Sheets", "Documentos", "En preparación: falta habilitarla en Google"],
   ["google_drive", "Google Drive", "Documentos"], ["onedrive", "OneDrive", "Documentos"]];
-const ABOUT = { instagram: "Recibe mensajes y envía lo que aprobás.", gmail: "Lee la bandeja principal y envía lo que aprobás.", google_calendar: "Ve tus horarios ocupados.",
+const ABOUT = { instagram: "Recibe mensajes y envía lo que aprobás. Para terceros falta la aprobación de Meta.", gmail: "Lee la bandeja principal y envía lo que aprobás. Google avisará que la app aún no está verificada.", google_calendar: "Ve tus horarios ocupados.",
   google_sheets: "Importa clientes desde una planilla.", excel: "Importa .xlsx o .csv y exporta tus fichas." };
 function appTile([id, name, , state]) {
   const on = S.connections.includes(id), ready = id === "excel" || !!S.channels_ready[id];
