@@ -137,7 +137,7 @@ dialog.small .send:last-child{position:sticky;bottom:-18px;background:var(--pane
 <script>
 const URL_ = "https://xdofwnncvhgdcsxlslci.supabase.co", KEY = "sb_publishable_nw9_aFTrH39QTL7Qcy6wgA_myxCRuF7";
 const sb = supabase.createClient(URL_, KEY), $ = (i) => document.getElementById(i);
-const VERSION = "2026-12-25.10"; // subir en cada publicación
+const VERSION = "2026-12-25.11"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   try {
     const h = await (await fetch(location.pathname, { cache: "reload" })).text(), v = h.match(/const VERSION = "([^"]+)"/)?.[1];
@@ -373,7 +373,7 @@ const APPS = [ // id, nombre, categoría, estado cuando no hay conexión propia
   ["fresha", "Fresha", "Agenda"], ["booksy", "Booksy", "Agenda"], ["mindbody", "Mindbody", "Agenda"], ["hubspot", "HubSpot", "CRM"], ["kommo", "Kommo", "CRM"],
   ["zoho", "Zoho", "CRM"], ["pipedrive", "Pipedrive", "CRM"], ["salesforce", "Salesforce", "CRM"], ["excel", "Excel", "Documentos"], ["google_sheets", "Google Sheets", "Documentos", "En preparación: falta habilitarla en Google"],
   ["google_drive", "Google Drive", "Documentos"], ["onedrive", "OneDrive", "Documentos"]];
-const ABOUT = { whatsapp: "Con la clave 360dialog de tu negocio.", instagram: "Recibe mensajes y envía lo que aprobás. Para terceros falta la aprobación de Meta.", gmail: "Lee la bandeja principal y envía lo que aprobás. Google avisará que la app aún no está verificada.", google_calendar: "Ve tus horarios y reserva, mueve o anula turnos.",
+const ABOUT = { whatsapp: "Con la clave 360dialog de tu negocio.", instagram: "Recibe mensajes y envía lo que aprobás. Para terceros falta la aprobación de Meta.", gmail: "Envía los correos que aprobás. Google avisará que la app aún está en verificación.", google_calendar: "Ve tus horarios y reserva, mueve o anula turnos.",
   google_sheets: "Sincroniza tus fichas con una planilla, sin duplicar.", excel: "Importa .xlsx o .csv y exporta tus fichas." };
 function appTile([id, name, , state]) {
   const on = S.connections.includes(id), ready = id === "excel" || !!S.channels_ready[id];
