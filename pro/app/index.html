@@ -137,7 +137,7 @@ dialog.small .send:last-child{position:sticky;bottom:-18px;background:var(--pane
 <script>
 const URL_ = "https://xdofwnncvhgdcsxlslci.supabase.co", KEY = "sb_publishable_nw9_aFTrH39QTL7Qcy6wgA_myxCRuF7";
 const sb = supabase.createClient(URL_, KEY), $ = (i) => document.getElementById(i);
-const VERSION = "2026-12-25.7"; // subir en cada publicación
+const VERSION = "2026-12-25.8"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   try {
     const h = await (await fetch(location.pathname, { cache: "reload" })).text(), v = h.match(/const VERSION = "([^"]+)"/)?.[1];
@@ -468,7 +468,7 @@ function sheetDialog() {
 function whatsappDialog() {
   const [l, key] = field("Clave API de 360dialog de tu negocio", ""); key.type = "password"; key.autocomplete = "off";
   const test = el("input"); test.type = "checkbox";
-  dialog("Conectar WhatsApp Business", [el("div", "fields", l), el("div", "line", el("label", "", test, "Es una clave de prueba (sandbox)")),
+  dialog("Conectar WhatsApp Business", [el("div", "muted", "¿Querés seguir usando tu número habitual? En 360dialog elegí «Add channel», marcá «Business App» y escaneá el código con tu WhatsApp Business (la app tiene que llevar al menos 7 días en uso). Después pegá acá la clave."), el("div", "fields", l), el("div", "line", el("label", "", test, "Es una clave de prueba (sandbox)")),
     el("div", "muted", "La clave se guarda cifrada. Si ese número ya usa otra integración en 360dialog, su recepción pasa a AIRA Pro.")],
     async () => { await api("/app/whatsapp/connect", "POST", { api_key: key.value, sandbox: test.checked }); await refresh(); rerender(); toast("WhatsApp conectado"); }, "Conectar");
 }
