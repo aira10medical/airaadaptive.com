@@ -137,7 +137,7 @@ dialog.small .send:last-child{position:sticky;bottom:-18px;background:var(--pane
 <script>
 const URL_ = "https://xdofwnncvhgdcsxlslci.supabase.co", KEY = "sb_publishable_nw9_aFTrH39QTL7Qcy6wgA_myxCRuF7";
 const sb = supabase.createClient(URL_, KEY), $ = (i) => document.getElementById(i);
-const VERSION = "2026-12-25.4"; // subir en cada publicación
+const VERSION = "2026-12-25.5"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   try {
     const h = await (await fetch(location.pathname, { cache: "reload" })).text(), v = h.match(/const VERSION = "([^"]+)"/)?.[1];
@@ -329,8 +329,8 @@ const VIEWS = {
     [day(p.updated_at), p.contact].filter(Boolean).join(" · "), p.interest, p.stage, "",
     [el("div", "muted", "Próximo paso"), el("p", "", p.next_step || "Sin definir"), el("div", "muted", "Notas"), el("p", "", p.notes || "Sin notas")], g)), `Todavía no hay ${people().toLowerCase()}. Pedime que cargue uno o importá tu planilla desde Conectores.`),
   agenda: (g) => card("Agenda", `${S.appointments.length} turno${S.appointments.length === 1 ? "" : "s"}`, S.appointments.map((a) => row("a" + a.id, "cal", a.patient || "Sin paciente",
-    stamp(a.starts_at), a.kind, a.status, "",
-    [el("p", "", new Date(a.starts_at).toLocaleString("es-AR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hour12: false })), el("p", "", worth(a)), el("p", "muted", "Para cambiarlo o anularlo, pedíselo a AIRA.")], g)), "No hay turnos reservados."),
+    stamp(a.starts_at), a.kind, a.confirmed ? "confirmado" : a.status, "",
+    [el("p", "", new Date(a.starts_at).toLocaleString("es-AR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hour12: false })), el("p", "", worth(a)), el("p", "muted", "Para confirmarlo, cambiarlo, anularlo o usar la lista de espera, pedíselo a AIRA.")], g)), "No hay turnos reservados."),
   connectors: () => catalog(),
   sales: (g) => { const v = S.sales, open = stages().filter((x) => x.n);
     return card("Ventas", "últimos 30 días", [
