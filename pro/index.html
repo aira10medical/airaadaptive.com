@@ -133,7 +133,8 @@ function paypalButton(m) {
   buttons = true;
   const s = document.createElement("script");
   s.src = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(m.paypal_client_id)}&vault=true&intent=subscription`;
-  s.onload = () => paypal.Buttons({
+  s.dataset.namespace = "paypalSDK"; // "paypal" lo ocupa el contenedor <div id="paypal">
+  s.onload = () => paypalSDK.Buttons({
     style: { shape: "rect", color: "black", layout: "vertical", label: "subscribe" },
     createSubscription: async () => {
       say("");
