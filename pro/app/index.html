@@ -121,7 +121,7 @@ dialog textarea{width:100%;height:55vh;font:inherit;color:var(--fg);background:v
 <script>
 const URL_ = "https://xdofwnncvhgdcsxlslci.supabase.co", KEY = "sb_publishable_nw9_aFTrH39QTL7Qcy6wgA_myxCRuF7";
 const sb = supabase.createClient(URL_, KEY), $ = (i) => document.getElementById(i);
-const VERSION = "2026-12-24.3"; // subir en cada publicación
+const VERSION = "2026-12-24.4"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   try {
     const h = await (await fetch(location.pathname, { cache: "reload" })).text(), v = h.match(/const VERSION = "([^"]+)"/)?.[1];
@@ -292,7 +292,7 @@ function messageRow(m, group) {
       m.status === "aprobado" ? null : icon("redo", "Regenerar", async () => { await api("/app/draft", "POST", { id: m.id }); await reload(); }),
       m.demo ? el("span", "muted end", "Demostración") : null));
     if (m.status !== "aprobado") content.push(el("div", "send", el("span", "muted", "Valorar no envía. Para autorizar:"),
-      btn("pill solid", m.demo ? "Aprobar respuesta (no se envía)" : "Aprobar respuesta", async () => { await api("/app/approve", "POST", { id: m.id, text: m.draft }); await reload(); toast("Aprobada. En la demostración no se envía nada."); })));
+      btn("pill solid", m.demo ? "Aprobar respuesta (no se envía)" : "Aprobar y enviar", async () => { const r = await api("/app/approve", "POST", { id: m.id, text: m.draft }); await reload(); toast(r.sent ? "Enviada." : "Aprobada. En la demostración no se envía nada."); })));
   }
   const urgent = m.urgent && m.status !== "aprobado";
   return row("m" + m.id, channelIcon(m.channel), m.sender, `${m.channel} · ${stamp(m.created_at)}`, m.motive || m.body.slice(0, 60),
@@ -465,6 +465,8 @@ $("out").onclick = async () => { await sb.auth.signOut(); location.replace("../"
     $("mode").textContent = me.env === "sandbox" ? "Demostración · datos ficticios" : "";
     if (location.search.includes("canal=conectado")) { history.replaceState(null, "", location.pathname); EXTRA.push("channels"); toast("Canal conectado."); }
     rerender(); ready();
+    const pull = async () => { if (document.hidden || BUSY || !S.connections.length) return; try { if ((await api("/app/sync", "POST")).nuevos) { await refresh(); rerender(); } } catch {} };
+    pull(); setInterval(pull, 180000);
   } catch (e) { toast(e.message); }
 })();
 </script>
