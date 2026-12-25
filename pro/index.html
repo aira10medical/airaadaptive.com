@@ -24,15 +24,15 @@ button.ghost{background:none;color:var(--accent)} button:disabled{opacity:.5}
 <p><strong>USD 299 por mes.</strong> Suscripción con renovación automática; podés cancelarla vos mismo cuando quieras.</p>
 <h2>Qué incluye hoy</h2>
 <ul>
-  <li>AIRA por chat y dictado, con borradores de respuesta (HYDRA) que vos revisás y enviás.</li>
+  <li>AIRA por chat, dictado y conversación por voz natural, con borradores de respuesta (HYDRA) que vos revisás y enviás.</li>
   <li>Fichas, agenda, ventas, tareas e importación y exportación de Excel o CSV.</li>
-  <li>Recordatorios, confirmaciones, lista de espera y ofertas de turnos liberados, preparados para tu aprobación.</li>
+  <li>Recordatorios, confirmaciones, lista de espera y ofertas de turnos liberados, preparados para tu aprobación y enviados por Gmail o WhatsApp.</li>
   <li>Conexión con Gmail, Google Calendar y Google Sheets. Google muestra un aviso de «aplicación no verificada» mientras dura su verificación.</li>
   <li>WhatsApp Business con tu propia cuenta de 360dialog, que se contrata y paga aparte.</li>
 </ul>
 <h2>Qué todavía no incluye</h2>
 <ul>
-  <li>Instagram, conversación por voz natural, Outlook y Messenger.</li>
+  <li>Instagram, Outlook y Messenger.</li>
   <li>Envíos automáticos: nada sale sin tu aprobación.</li>
   <li>Plantillas de WhatsApp: fuera de las 24 horas desde el último mensaje del paciente, el recordatorio no puede enviarse por ese canal.</li>
 </ul>
@@ -45,7 +45,7 @@ button.ghost{background:none;color:var(--accent)} button:disabled{opacity:.5}
   <label>Nombre y apellido (solo para crear la cuenta)<input id="name" autocomplete="name"></label>
   <label>Email<input id="email" type="email" required autocomplete="email"></label>
   <label>Contraseña (10 caracteres o más)<input id="pass" type="password" required minlength="10" autocomplete="current-password"></label>
-  <label><input id="decl" type="checkbox">Soy profesional médico matriculado o personal autorizado bajo responsabilidad médica, y acepto los <a href="../terms/">Términos</a> y la <a href="../privacy/">Privacidad</a>, y las <a href="terms/">condiciones de AIRA Pro</a>.</label>
+  <label><input id="decl" type="checkbox">Soy responsable o personal autorizado de un negocio de medicina, estética, spa, bienestar o belleza, cuento con las habilitaciones que exija mi actividad y acepto los <a href="../terms/">Términos</a> y la <a href="../privacy/">Privacidad</a>, y las <a href="terms/">condiciones de AIRA Pro</a>.</label>
   <p><button type="submit" value="signup">Crear cuenta</button> <button type="submit" value="login" class="ghost" formnovalidate>Ya tengo cuenta</button></p>
   <p><button id="forgot" type="button" class="ghost">Olvidé mi contraseña</button></p>
 </form>
@@ -67,21 +67,22 @@ button.ghost{background:none;color:var(--accent)} button:disabled{opacity:.5}
   </div>
   <div id="done" hidden>
     <h2>Te damos la bienvenida a Pro</h2>
-    <ol><li>Completá los datos de tu consultorio.</li><li>Cargá tus procedimientos y valores.</li><li>Conectá tus canales desde la aplicación.</li></ol>
+    <ol><li>Completá los datos de tu negocio.</li><li>Cargá tus procedimientos y valores.</li><li>Conectá tus canales desde la aplicación.</li></ol>
     <p><a href="app/">Abrir AIRA</a></p>
   </div>
   <p><button id="cancel" type="button" class="ghost">Cancelar suscripción</button></p>
 
   <form id="cfg">
-    <h2>Tu consultorio</h2>
-    <label>Nombre del consultorio<input name="practice_name" maxlength="120" required></label>
-    <label>Profesional<input name="professional" maxlength="120"></label>
+    <h2>Tu negocio</h2>
+    <label>Rubro<select name="industry" style="font:inherit;width:100%;padding:10px"><option value="medicina">Medicina</option><option value="estetica">Medicina estética</option><option value="spa">Spa</option><option value="bienestar">Bienestar</option><option value="belleza">Belleza</option></select></label>
+    <label>Nombre del negocio<input name="practice_name" maxlength="120" required></label>
+    <label>Profesional o responsable<input name="professional" maxlength="120"></label>
     <label>Ciudad<input name="city" maxlength="80"></label>
     <label>País<input name="country" maxlength="80"></label>
     <label>Idiomas de atención<input name="languages" maxlength="80"></label>
     <label>Tono e identidad<textarea name="tone" maxlength="500"></textarea></label>
-    <label>Instagram del consultorio<input name="instagram" maxlength="60"></label>
-    <label>WhatsApp del consultorio<input name="whatsapp" maxlength="30"></label>
+    <label>Instagram del negocio<input name="instagram" maxlength="60"></label>
+    <label>WhatsApp del negocio<input name="whatsapp" maxlength="30"></label>
     <h3>Procedimientos y valores</h3>
     <div id="procs"></div>
     <p><button id="add" type="button" class="ghost">Agregar procedimiento</button> <button type="submit">Guardar</button></p>
@@ -187,7 +188,8 @@ function paint(m) {
   $("mode").textContent = m.env === "sandbox" ? "Modo de prueba: no se realizan cobros reales." : "";
   $("state").textContent = m.active ? `Pro activo. ${s.status === "cancelled" ? "Cancelado: acceso hasta el" : "Próxima renovación:"} ${new Date(s.paid_through).toLocaleDateString("es")}.`
     : s?.status === "suspended" ? "Suscripción suspendida por un problema de pago." : "Pro inactivo.";
-  $("buy").hidden = open || m.active; $("cancel").hidden = !open; $("done").hidden = !m.active;
+  if (s?.founder) $("state").textContent = "Acceso de fundador activo. Sin cargos.";
+  $("buy").hidden = open || m.active; $("cancel").hidden = !open || !!s?.founder; $("done").hidden = !m.active;
   if (!m.payments_ready) $("state").textContent += " La contratación todavía no está habilitada.";
   $("verify").hidden = m.email_verified || $("buy").hidden;
   if (!m.email_verified) $("buy").hidden = true;
@@ -201,7 +203,7 @@ async function load() {
   try {
     const m = await api("/me"); paint(m);
     if (m.active && !location.search.includes("cuenta")) return location.replace("app/" + (location.search.includes("canal=conectado") ? "?canal=conectado" : ""));
-    for (const el of cfg.querySelectorAll("[name]")) el.value = m.config[el.name] ?? "";
+    for (const el of cfg.querySelectorAll("[name]")) el.value = m.config[el.name] || (el.name === "industry" ? "medicina" : "");
     $("procs").replaceChildren(); (m.config.procedures?.length ? m.config.procedures : [{}]).forEach(addProc);
   } catch (e) { say(e.message); }
 }
@@ -212,7 +214,7 @@ $("auth").onsubmit = run(async (e) => {
   if (e.submitter?.value === "signup") {
     if (!$("decl").checked || !$("name").value.trim()) return say("Completá tu nombre y aceptá la declaración.");
     const { data, error } = await sb.auth.signUp({ email, password, options: { data: { full_name: $("name").value.trim(),
-      professional_declaration: "licensed_professional_or_authorized_staff/2026-11-26", terms_accepted_at: new Date().toISOString() } } });
+      professional_declaration: "authorized_business_staff/2026-12-25", terms_accepted_at: new Date().toISOString() } } });
     if (error) return say(/already registered/i.test(error.message) ? "Ese email ya tiene cuenta: ingresá o recuperá la contraseña." : "No se pudo crear la cuenta. Revisá el email y la contraseña.");
     if (!data.session) return say("Revisá tu email para confirmar la cuenta y después ingresá.");
     await load();
