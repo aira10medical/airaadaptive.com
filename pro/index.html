@@ -28,13 +28,12 @@ button.ghost{background:none;color:var(--accent)} button:disabled{opacity:.5}
   <li>Fichas, agenda, ventas, tareas e importación y exportación de Excel o CSV.</li>
   <li>Recordatorios, confirmaciones, lista de espera y ofertas de turnos liberados, preparados para tu aprobación y enviados por Gmail o WhatsApp.</li>
   <li>Conexión con Gmail, Google Calendar y Google Sheets. Google muestra un aviso de «aplicación no verificada» mientras dura su verificación.</li>
-  <li>WhatsApp Business con tu propia cuenta de 360dialog, que se contrata y paga aparte.</li>
+  <li>WhatsApp Business con tu propia cuenta de 360dialog, que se contrata y paga aparte. Fuera de las 24 horas, los recordatorios por WhatsApp usan plantillas que Meta debe aprobar en tu cuenta.</li>
 </ul>
 <h2>Qué todavía no incluye</h2>
 <ul>
   <li>Instagram, Outlook y Messenger.</li>
   <li>Envíos automáticos: nada sale sin tu aprobación.</li>
-  <li>Plantillas de WhatsApp: fuera de las 24 horas desde el último mensaje del paciente, el recordatorio no puede enviarse por ese canal.</li>
 </ul>
 <p class="muted">Cupo mensual de IA: los borradores se pausan al llegar a 300 usos y la conversación a 1.000. Detalle en las <a href="terms/">condiciones</a>.</p>
 <p id="mode" class="muted"></p>
@@ -42,6 +41,9 @@ button.ghost{background:none;color:var(--accent)} button:disabled{opacity:.5}
 
 <form id="auth">
   <h2>Tu cuenta profesional</h2>
+  <p><button id="google" type="button">Continuar con Google</button></p>
+  <p class="muted">Al continuar declarás que sos responsable o personal autorizado de un negocio de medicina, estética, spa, bienestar o belleza, y aceptás los <a href="../terms/">Términos</a>, la <a href="../privacy/">Privacidad</a> y las <a href="terms/">condiciones de AIRA Pro</a>.</p>
+  <p class="muted">O con tu email:</p>
   <label>Nombre y apellido (solo para crear la cuenta)<input id="name" autocomplete="name"></label>
   <label>Email<input id="email" type="email" required autocomplete="email"></label>
   <label>Contraseña (10 caracteres o más)<input id="pass" type="password" required minlength="10" autocomplete="current-password"></label>
@@ -245,6 +247,12 @@ for (const id of ["pass", "pass2"]) {
   const b = el("button", "Mostrar contraseña", "ghost"); b.type = "button";
   b.onclick = () => { const i = $(id); i.type = i.type === "password" ? "text" : "password"; b.textContent = i.type === "password" ? "Mostrar contraseña" : "Ocultar contraseña"; };
   $(id).closest("label").after(b);
+}
+$("google").onclick = () => { const n = crypto.randomUUID(); sessionStorage.setItem("g", n); location.assign(`${URL_}/functions/v1/aira-pro/auth/google?n=${n}`); };
+if (location.hash.startsWith("#login=")) {
+  const h = new URLSearchParams(location.hash.slice(1)); history.replaceState(null, "", location.pathname);
+  // Solo se acepta si este mismo navegador pidió entrar.
+  if (h.get("n") === sessionStorage.getItem("g")) sb.auth.verifyOtp({ token_hash: h.get("login"), type: "magiclink" }).then(({ error }) => { sessionStorage.removeItem("g"); if (error) say("No se pudo entrar con Google. Probá de nuevo."); else load(); });
 }
 $("out").onclick = run(async () => { await sb.auth.signOut(); location.reload(); });
 if (location.search.includes("email=confirmado")) say("Email confirmado.");
