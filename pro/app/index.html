@@ -137,7 +137,7 @@ dialog.small .send:last-child{position:sticky;bottom:-18px;background:var(--pane
 <script>
 const URL_ = "https://xdofwnncvhgdcsxlslci.supabase.co", KEY = "sb_publishable_nw9_aFTrH39QTL7Qcy6wgA_myxCRuF7";
 const sb = supabase.createClient(URL_, KEY), $ = (i) => document.getElementById(i);
-const VERSION = "2026-12-25.11"; // subir en cada publicación
+const VERSION = "2026-12-25.12"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   try {
     const h = await (await fetch(location.pathname, { cache: "reload" })).text(), v = h.match(/const VERSION = "([^"]+)"/)?.[1];
@@ -386,7 +386,7 @@ function appTile([id, name, , state]) {
   else if (ready) acts.push(btn("pill", ["gmail", "google_calendar", "google_sheets"].includes(id) ? "Conectar Google" : "Conectar", async () => location.assign((await api(`/connect/${["gmail", "google_calendar", "google_sheets"].includes(id) ? "google" : id}`, "POST")).url)));
   const mark = { instagram: svg("insta"), gmail: svg("mail"), google_calendar: svg("cal") }[id] ?? name.slice(0, 2);
   const t = el("div", "app", el("div", "head", el("span", "mono", mark), el("span", "", name)),
-    el("div", "muted", on ? "Conectado" : ready ? "Disponible" : state ?? "En la hoja de ruta"), ABOUT[id] && ready ? el("div", "muted", ABOUT[id]) : null, el("div", "acts", ...acts));
+    el("div", "muted", on ? (id === "instagram" && S.instagram_user ? "Conectado · @" + S.instagram_user : "Conectado") : ready ? "Disponible" : state ?? "En la hoja de ruta"), ABOUT[id] && ready ? el("div", "muted", ABOUT[id]) : null, el("div", "acts", ...acts));
   t.dataset.q = name.toLowerCase(); return t;
 }
 function catalog() {
