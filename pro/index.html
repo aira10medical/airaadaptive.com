@@ -20,6 +20,7 @@ button.ghost{background:none;color:var(--accent)} button:disabled{opacity:.5}
 </head>
 <body>
 <main>
+<p style="text-align:right;margin:0"><button id="langBtn" type="button" class="ghost" style="padding:4px 12px"></button></p>
 <h1>AIRA ADAPTIVE PRO</h1>
 <p><strong>USD 299 por mes.</strong> Suscripción con renovación automática; podés cancelarla vos mismo cuando quieras.</p>
 <form id="auth">
@@ -38,13 +39,14 @@ button.ghost{background:none;color:var(--accent)} button:disabled{opacity:.5}
 <ul>
   <li>AIRA por chat, dictado y conversación por voz natural, con borradores de respuesta (HYDRA) que vos revisás y enviás.</li>
   <li>Fichas, agenda, ventas, tareas e importación y exportación de Excel o CSV.</li>
-  <li>Recordatorios, confirmaciones, lista de espera y ofertas de turnos liberados, preparados para tu aprobación y enviados por Gmail o WhatsApp.</li>
-  <li>Conexión con Gmail, Google Calendar y Google Sheets. Google muestra un aviso de «aplicación no verificada» mientras dura su verificación.</li>
-  <li>WhatsApp Business con tu propia cuenta de 360dialog, que se contrata y paga aparte. Fuera de las 24 horas, los recordatorios por WhatsApp usan plantillas que Meta debe aprobar en tu cuenta.</li>
+  <li>Recordatorios, confirmaciones, lista de espera y ofertas de turnos liberados, preparados para tu aprobación y enviados por Gmail.</li>
+  <li>Conexión con Gmail (envío de lo que aprobás), Google Calendar y Google Sheets. Google muestra un aviso de «aplicación no verificada» mientras dura su verificación.</li>
+  <li>Interfaz y asistente en español o en inglés.</li>
 </ul>
 <h2>Qué todavía no incluye</h2>
 <ul>
-  <li>Instagram, Outlook y Messenger.</li>
+  <li>Próximamente: WhatsApp Business e Instagram (pendientes de aprobación de Meta).</li>
+  <li>Outlook y Messenger.</li>
   <li>Envíos automáticos: nada sale sin tu aprobación.</li>
 </ul>
 <p class="muted">Cupo mensual de IA: los borradores se pausan al llegar a 300 usos y la conversación a 1.000. Detalle en las <a href="terms/">condiciones</a>.</p>
@@ -109,6 +111,133 @@ button.ghost{background:none;color:var(--accent)} button:disabled{opacity:.5}
 <script>
 const URL_ = "https://xdofwnncvhgdcsxlslci.supabase.co", KEY = "sb_publishable_nw9_aFTrH39QTL7Qcy6wgA_myxCRuF7";
 const sb = supabase.createClient(URL_, KEY), $ = (id) => document.getElementById(id), cfg = $("cfg");
+/* ── Idioma ES/EN: mismo ajuste que el resto del sitio. ── */
+let LANG = "es";
+try { const q = new URLSearchParams(location.search).get("lang"); if (q === "es" || q === "en") localStorage.setItem("aira_lang", q);
+  LANG = localStorage.getItem("aira_lang") || ((navigator.language || "es").slice(0, 2) === "es" ? "es" : "en"); } catch {}
+const EN = Object.fromEntries(`USD 299 por mes.|USD 299 per month.
+Suscripción con renovación automática; podés cancelarla vos mismo cuando quieras.|Subscription with automatic renewal; you can cancel it yourself whenever you like.
+Tu cuenta profesional|Your professional account
+Continuar con Google|Continue with Google
+Al continuar declarás que sos responsable o personal autorizado de un negocio de medicina, estética, spa, bienestar o belleza, y aceptás los|By continuing you declare that you own or are authorized staff of a medical, aesthetics, spa, wellness or beauty business, and you accept the
+Términos|Terms
+, la|, the
+Privacidad|Privacy Policy
+y las|and the
+condiciones de AIRA Pro|AIRA Pro conditions
+O con tu email:|Or with your email:
+Nombre y apellido (solo para crear la cuenta)|Full name (only to create the account)
+Contraseña (10 caracteres o más)|Password (10 characters or more)
+Soy responsable o personal autorizado de un negocio de medicina, estética, spa, bienestar o belleza, cuento con las habilitaciones que exija mi actividad y acepto los|I own or am authorized staff of a medical, aesthetics, spa, wellness or beauty business, I hold the licences my activity requires and I accept the
+y la|and the
+, y las|, and the
+Crear cuenta|Create account
+Ya tengo cuenta|I already have an account
+Olvidé mi contraseña|I forgot my password
+Mostrar contraseña|Show password
+Ocultar contraseña|Hide password
+Qué incluye hoy|What is included today
+AIRA por chat, dictado y conversación por voz natural, con borradores de respuesta (HYDRA) que vos revisás y enviás.|AIRA by chat, dictation and natural voice conversation, with reply drafts (HYDRA) that you review and send.
+Fichas, agenda, ventas, tareas e importación y exportación de Excel o CSV.|Records, calendar, sales, tasks and Excel or CSV import and export.
+Recordatorios, confirmaciones, lista de espera y ofertas de turnos liberados, preparados para tu aprobación y enviados por Gmail.|Reminders, confirmations, waitlist and open-slot offers, prepared for your approval and sent by Gmail.
+Conexión con Gmail (envío de lo que aprobás), Google Calendar y Google Sheets. Google muestra un aviso de «aplicación no verificada» mientras dura su verificación.|Connection to Gmail (sends what you approve), Google Calendar and Google Sheets. Google shows an “unverified app” notice while its verification is in progress.
+Interfaz y asistente en español o en inglés.|Interface and assistant in Spanish or English.
+Qué todavía no incluye|Not included yet
+Próximamente: WhatsApp Business e Instagram (pendientes de aprobación de Meta).|Coming soon: WhatsApp Business and Instagram (pending Meta approval).
+Outlook y Messenger.|Outlook and Messenger.
+Envíos automáticos: nada sale sin tu aprobación.|Automatic sending: nothing goes out without your approval.
+Cupo mensual de IA: los borradores se pausan al llegar a 300 usos y la conversación a 1.000. Detalle en las|Monthly AI allowance: drafts pause at 300 uses and conversation at 1,000. Details in the
+condiciones|conditions
+Elegí una contraseña nueva|Choose a new password
+Guardar contraseña|Save password
+Suscripción|Subscription
+Para contratar necesitás confirmar tu email.|To subscribe you need to confirm your email.
+Enviarme el enlace|Send me the link
+Autorizo el cargo de USD 299 por mes, con renovación automática hasta que cancele.|I authorize a charge of USD 299 per month, renewing automatically until I cancel.
+Te damos la bienvenida a Pro|Welcome to Pro
+Completá los datos de tu negocio.|Fill in your business details.
+Cargá tus procedimientos y valores.|Add your procedures and prices.
+Conectá tus canales desde la aplicación.|Connect your channels from the app.
+Abrir AIRA|Open AIRA
+Cancelar suscripción|Cancel subscription
+Tu negocio|Your business
+Rubro|Industry
+Medicina|Medicine
+Medicina estética|Aesthetic medicine
+Bienestar|Wellness
+Belleza|Beauty
+Nombre del negocio|Business name
+Profesional o responsable|Professional or person in charge
+Ciudad|City
+País|Country
+Idiomas de atención|Languages served
+Tono e identidad|Tone and identity
+Instagram del negocio|Business Instagram
+WhatsApp del negocio|Business WhatsApp
+Procedimientos y valores|Procedures and prices
+Procedimiento|Procedure
+Valor|Price
+Notas|Notes
+Agregar procedimiento|Add procedure
+Guardar|Save
+Salir|Sign out
+Modo de prueba: no se realizan cobros reales.|Test mode: no real charges are made.
+Pro inactivo.|Pro inactive.
+Acceso de fundador activo. Sin cargos.|Founder access active. No charges.
+Suscripción suspendida por un problema de pago.|Subscription suspended due to a payment problem.
+La contratación todavía no está habilitada.|Subscribing is not enabled yet.
+Los pagos todavía no están habilitados.|Payments are not enabled yet.
+Ya tenés una suscripción.|You already have a subscription.
+Volvé a iniciar sesión.|Sign in again.
+Primero confirmá tu email.|Confirm your email first.
+Esperá dos minutos antes de pedir otro enlace.|Wait two minutes before requesting another link.
+No se pudo enviar el email.|The email could not be sent.
+Marcá la autorización de cargo mensual.|Tick the monthly charge authorization.
+No hay una suscripción activa.|There is no active subscription.
+No se pudo completar. Probá de nuevo.|Could not complete. Try again.
+Recibimos tu aprobación. Estamos confirmando el pago…|We received your approval. Confirming the payment…
+Pago confirmado. Pro está activo.|Payment confirmed. Pro is active.
+El pago todavía no está confirmado. Se activará solo cuando PayPal lo confirme.|The payment is not confirmed yet. It will activate only when PayPal confirms it.
+Pago cancelado. No se realizó ningún cobro.|Payment cancelled. Nothing was charged.
+PayPal no pudo completar la operación.|PayPal could not complete the operation.
+No se pudo cargar PayPal.|PayPal could not be loaded.
+Completá tu nombre y aceptá la declaración.|Enter your name and accept the declaration.
+Ese email ya tiene cuenta: ingresá o recuperá la contraseña.|That email already has an account: sign in or recover the password.
+No se pudo crear la cuenta. Revisá el email y la contraseña.|The account could not be created. Check the email and password.
+Revisá tu email para confirmar la cuenta y después ingresá.|Check your email to confirm the account, then sign in.
+Cuenta creada. Te enviamos un enlace para confirmar tu email.|Account created. We sent you a link to confirm your email.
+Email o contraseña incorrectos.|Wrong email or password.
+Suscripción cancelada.|Subscription cancelled.
+Te enviamos el enlace. Revisá también el correo no deseado.|We sent you the link. Check your spam folder too.
+No se pudo entrar con Google. Probá de nuevo.|Google sign-in failed. Try again.
+Email confirmado.|Email confirmed.
+Escribí tu email y volvé a tocar el botón.|Type your email and tap the button again.
+Si ese email tiene cuenta, en unos minutos llega el enlace. Revisá el correo no deseado.|If that email has an account, the link arrives in a few minutes. Check spam.
+No se pudo guardar. Usá una contraseña distinta de 10 caracteres o más.|Could not save. Use a different password of 10 characters or more.
+Contraseña guardada.|Password saved.
+El enlace venció o ya se usó. Pedí uno nuevo.|The link expired or was already used. Request a new one.
+Canal conectado.|Channel connected.
+¿Cancelar la renovación mensual?|Cancel the monthly renewal?`.split("\n").map((l) => l.split("|")));
+function tr(t) {
+  if (LANG !== "en" || !t) return t;
+  const s = t.trim().replace(/\s+/g, " "); let out = Object.hasOwn(EN, s) ? EN[s] : null, m;
+  if (out === null && (m = s.match(/^Pro activo\. (Cancelado: acceso hasta el|Próxima renovación:) (.+)\.$/))) out = `Pro active. ${m[1].startsWith("Cancelado") ? "Cancelled: access until" : "Next renewal:"} ${m[2]}.`;
+  if (out === null && (m = s.match(/^(.+?) (La contratación todavía no está habilitada\.)$/))) out = `${tr(m[1])} ${EN[m[2]]}`;
+  return out === null ? t : `${/^\s/.test(t) ? " " : ""}${out}${/\s$/.test(t) ? " " : ""}`;
+}
+function localize(node) {
+  if (LANG !== "en") return;
+  if (node.nodeType === 3) { if (!node.parentElement?.closest("textarea")) { const v = tr(node.nodeValue); if (v !== node.nodeValue) node.nodeValue = v; } return; }
+  if (node.nodeType !== 1 || /^(SCRIPT|STYLE|TEXTAREA)$/.test(node.tagName)) return;
+  for (const a of ["placeholder", "aria-label"]) { const v = node.getAttribute(a); if (v && tr(v) !== v) node.setAttribute(a, tr(v)); }
+  node.childNodes.forEach(localize);
+}
+document.documentElement.lang = LANG;
+localize(document.body);
+new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList") m.addedNodes.forEach(localize); else localize(m.target); }))
+  .observe(document.body, { subtree: true, childList: true, characterData: true });
+document.getElementById("langBtn").textContent = LANG === "en" ? "ES" : "EN";
+document.getElementById("langBtn").onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + location.search); };
 const say = (t) => { $("msg").textContent = t; };
 const ERR = { payments_not_configured: "Los pagos todavía no están habilitados.", already_subscribed: "Ya tenés una suscripción.",
   invalid_session: "Volvé a iniciar sesión.", email_not_verified: "Primero confirmá tu email.", wait_before_resend: "Esperá dos minutos antes de pedir otro enlace.",
@@ -188,7 +317,7 @@ function message(x) {
 function paint(m) {
   const s = m.subscription, open = s && (s.status === "active" || s.status === "suspended");
   $("mode").textContent = m.env === "sandbox" ? "Modo de prueba: no se realizan cobros reales." : "";
-  $("state").textContent = m.active ? `Pro activo. ${s.status === "cancelled" ? "Cancelado: acceso hasta el" : "Próxima renovación:"} ${new Date(s.paid_through).toLocaleDateString("es")}.`
+  $("state").textContent = m.active ? `Pro activo. ${s.status === "cancelled" ? "Cancelado: acceso hasta el" : "Próxima renovación:"} ${new Date(s.paid_through).toLocaleDateString(LANG === "en" ? "en-US" : "es")}.`
     : s?.status === "suspended" ? "Suscripción suspendida por un problema de pago." : "Pro inactivo.";
   if (s?.founder) $("state").textContent = "Acceso de fundador activo. Sin cargos.";
   $("buy").hidden = open || m.active; $("cancel").hidden = !open || !!s?.founder; $("done").hidden = !m.active;
@@ -228,7 +357,7 @@ $("auth").onsubmit = run(async (e) => {
   }
   await load();
 });
-$("cancel").onclick = run(async () => { if (confirm("¿Cancelar la renovación mensual?")) { paint(await api("/cancel", "POST")); say("Suscripción cancelada."); } });
+$("cancel").onclick = run(async () => { if (confirm(tr("¿Cancelar la renovación mensual?"))) { paint(await api("/cancel", "POST")); say("Suscripción cancelada."); } });
 $("vsend").onclick = run(async () => { await api("/verify-email", "POST"); say("Te enviamos el enlace. Revisá también el correo no deseado."); });
 $("load").onclick = run(async () => {
   const r = await api("/inbox");
