@@ -28,6 +28,15 @@ svg rect{fill:var(--note);stroke:var(--accent)}svg text{fill:var(--fg);font-size
 (function(){var q=new URLSearchParams(location.search).get('lang'),s;try{if(q==='es'||q==='en')localStorage.setItem('aira_lang',q);s=localStorage.getItem('aira_lang')}catch(e){}var p=q||s||(navigator.language||'en').slice(0,2),h=document.documentElement;h.lang=p==='es'?'es':'en';h.setAttribute('data-lang',h.lang)})();
 function lang(){var h=document.documentElement,n=h.getAttribute('data-lang')==='es'?'en':'es';h.setAttribute('data-lang',n);h.lang=n;try{localStorage.setItem('aira_lang',n)}catch(e){}}
 </script>
+<link rel="canonical" href="https://airaadaptive.com/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="AIRA Adaptive">
+<meta property="og:title" content="AIRA Adaptive">
+<meta property="og:description" content="AIRA Adaptive: clinical decision support for personalized preoperative assessment in plastic and aesthetic surgery, based on published research and the internal clinical validation of the Bukret Score.">
+<meta property="og:url" content="https://airaadaptive.com/">
+<meta name="twitter:card" content="summary">
+<meta property="og:image" content="https://airaadaptive.com/assets/icon.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Organization", "name": "AIRA Adaptive", "url": "https://airaadaptive.com/", "logo": "https://airaadaptive.com/assets/icon.png"}</script>
 </head>
 <body>
 <header>
