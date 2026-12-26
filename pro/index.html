@@ -270,10 +270,12 @@ function paypalButton(m) {
     style: { shape: "rect", color: "black", layout: "vertical", label: "subscribe" },
     createSubscription: async () => {
       say("");
+      window.airaEvent?.("begin_checkout");
       try { return (await api("/subscribe", "POST", { accept_renewal: $("renew").checked })).subscription_id; }
       catch (e) { say(e.message); throw e; }
     },
     onApprove: run(async () => {
+      window.airaEvent?.("suscripcion_aprobada");
       say("Recibimos tu aprobación. Estamos confirmando el pago…");
       // La activación la decide el servidor consultando a PayPal, no el navegador.
       for (let i = 0; i < 6; i++) {
@@ -409,5 +411,6 @@ if (location.search.includes("canal=conectado")) say("Canal conectado.");
   await load(); say("Email confirmado.");
 }))();
 </script>
+<script src="../assets/medicion.js" defer></script>
 </body>
 </html>
