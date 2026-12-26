@@ -300,6 +300,7 @@ Medicina|Medicine
 Medicina estética|Aesthetic medicine
 Bienestar|Wellness
 Belleza|Beauty
+Empresa / servicios|Business / services
 Ciudad|City
 País|Country
 Idiomas|Languages
@@ -422,7 +423,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2026-12-26.2"; // subir en cada publicación
+const VERSION = "2026-12-26.3"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   try {
     const h = await (await fetch(location.pathname, { cache: "reload" })).text(), v = h.match(/const VERSION = "([^"]+)"/)?.[1];
@@ -789,7 +790,7 @@ function whatsappDialog() {
     async () => { await api("/app/whatsapp/connect", "POST", { api_key: key.value, sandbox: test.checked }); await refresh(); rerender(); toast("WhatsApp conectado"); }, "Conectar");
 }
 function settings() {
-  const c = S.config, zone = Intl.DateTimeFormat().resolvedOptions().timeZone, f = [["practice_name", "Nombre del negocio"], ["professional", "Profesional o responsable"], ["industry", "Rubro", [["", "Medicina"], ["estetica", "Medicina estética"], ["spa", "Spa"], ["bienestar", "Bienestar"], ["belleza", "Belleza"]]],
+  const c = S.config, zone = Intl.DateTimeFormat().resolvedOptions().timeZone, f = [["practice_name", "Nombre del negocio"], ["professional", "Profesional o responsable"], ["industry", "Rubro", [["", "Medicina"], ["estetica", "Medicina estética"], ["spa", "Spa"], ["bienestar", "Bienestar"], ["belleza", "Belleza"], ["empresa", "Empresa / servicios"]]],
     ["city", "Ciudad"], ["country", "País"], ["languages", "Idiomas"], ["tone", "Tono de las respuestas"], ["open", "Atención desde (HH:MM)"], ["close", "Atención hasta (HH:MM)"],
     ["slot_minutes", "Duración del turno en minutos"]].map(([k, label, o]) => [k, ...field(label, k === "industry" && c[k] === "medicina" ? "" : c[k], o)]);
   const link = el("a", "muted", "Servicios, precios y suscripción"); link.href = "../";
