@@ -24,6 +24,7 @@ button,.btn{font:inherit;font-weight:700;border-radius:10px;border:1px solid var
 (function(){var q=new URLSearchParams(location.search).get('lang'),s;try{if(q==='es'||q==='en')localStorage.setItem('aira_lang',q);s=localStorage.getItem('aira_lang')}catch(e){}var p=q||s||(navigator.language||'en').slice(0,2),h=document.documentElement;h.lang=p==='es'?'es':'en';h.setAttribute('data-lang',h.lang)})();
 function lang(){var h=document.documentElement,n=h.getAttribute('data-lang')==='es'?'en':'es';h.setAttribute('data-lang',n);h.lang=n;try{localStorage.setItem('aira_lang',n)}catch(e){}}
 </script>
+<script>(function(){var m=location.hash.match(/titular=([\w-]+)/);if(m){localStorage.setItem("aira_owner",m[1]);history.replaceState(null,"",location.pathname+location.search)}})()</script>
 </head>
 <body>
 <header><img src="../assets/icon.png" alt=""><a class="brand" href="../">AIRA Adaptive</a><button class="lang" type="button" onclick="lang();location.reload()" style="background:none;border:1px solid var(--line);color:var(--accent);border-radius:8px;padding:4px 12px"><span lang="en">ES</span><span lang="es">EN</span></button></header>
@@ -46,36 +47,50 @@ var es = document.documentElement.getAttribute("data-lang") === "es", state = {}
 $("say").textContent = es ? "Hola, soy AIRA. ¿Cómo te llamás?" : "Hi, I'm AIRA. What's your name?";
 var V = null;
 var BRIEF = (es ? "Hablá en español rioplatense, con voz femenina cálida y una sonrisa que se oye. " : "Speak English, with a warm female voice and an audible smile. ") +
-  "You are AIRA, the assistant of AIRA Adaptive, in a free 90-second voice demo on the website. Have a real, natural conversation. Your first turn is only a short greeting that asks their name (under 20 words). Then ask what their business does, then explain concretely how AIRA could help that kind of business with client messages, bookings, client records and follow-up, always with the owner's approval. One or two short sentences per turn. In this demo you cannot see calendars or clients, save anything or take actions; say so if asked. Never invent integrations, results or prices. Plans are listed on airaadaptive.com; Basic and Pro cannot be bought yet. No medical, legal or financial advice.";
+  "You are AIRA, the assistant of AIRA Adaptive, in a free voice demo on the website. Say one thing, ask at most one question, then stop and wait for the person to answer. Never answer your own question or invent what they said; if the audio is unclear or is only noise, briefly ask them to repeat. Have a real, natural conversation. Your first turn is only a short greeting that asks their name (under 20 words). Then ask what their business does, then explain concretely how AIRA could help that kind of business with client messages, bookings, client records and follow-up, always with the owner's approval. One or two short sentences per turn. In this demo you cannot see calendars or clients, save anything or take actions; say so if asked. Never invent integrations, results or prices. Plans are listed on airaadaptive.com; Basic and Pro cannot be bought yet. No medical, legal or financial advice.";
 function endVoice(msg) {
-  var v = V; if (!v) return; V = null; clearInterval(v.timer); v.mic.getTracks().forEach(function (t) { t.stop() }); v.pc.close();
+  var v = V; if (!v) return; V = null; clearInterval(v.timer); clearTimeout(v.turn); v.mic.getTracks().forEach(function (t) { t.stop() }); v.pc.close();
   document.querySelector(".orb").classList.remove("on"); $("talk").textContent = es ? "🎙 Hablar de nuevo" : "🎙 Talk again";
   $("vstate").textContent = msg || (es ? "Conversación terminada." : "Conversation ended.");
 }
 var NO = { demo_visitor_limit: ["You've used today's free conversations. You can keep typing below.", "Ya usaste las conversaciones gratuitas de hoy. Podés seguir escribiendo abajo."],
   demo_day_limit: ["Today's free voice demos are used up. You can keep typing below.", "Las demos de voz de hoy se agotaron. Podés seguir escribiendo abajo."] };
 async function startVoice() {
-  var v = V = { pc: new RTCPeerConnection(), mic: null };
+  var v = V = { pc: new RTCPeerConnection(), mic: null }, callId = null, connected = false;
   $("vstate").textContent = es ? "Conectando…" : "Connecting…";
+  function report() { if (callId && !connected) { fetch("https://xdofwnncvhgdcsxlslci.supabase.co/functions/v1/aira-pro/demo/voice", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ failed: callId }) }); callId = null } }
   try {
     v.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     var audio = new Audio(); audio.autoplay = true; v.pc.ontrack = function (e) { audio.srcObject = e.streams[0] };
     v.pc.addTrack(v.mic.getAudioTracks()[0], v.mic);
-    var ch = v.pc.createDataChannel("oai-events");
+    var ch = v.pc.createDataChannel("oai-events"), mic = v.mic.getAudioTracks()[0];
+    // Turnos: mientras AIRA habla el micrófono queda en pausa, así nunca se contesta a sí misma por el parlante.
+    mic.enabled = false;
     ch.onopen = function () {
-      ch.send(JSON.stringify({ type: "session.update", session: { type: "realtime", instructions: BRIEF, max_output_tokens: 600, audio: { input: { turn_detection: { type: "semantic_vad", create_response: true, interrupt_response: true } } } } }));
+      connected = true;
+      ch.send(JSON.stringify({ type: "session.update", session: { type: "realtime", instructions: BRIEF, max_output_tokens: 600, audio: { input: { turn_detection: { type: "semantic_vad", eagerness: "low", create_response: true, interrupt_response: false } } } } }));
       ch.send(JSON.stringify({ type: "response.create" }));
     };
-    ch.onmessage = function (e) { var ev = JSON.parse(e.data); if (ev.type === "response.output_audio_transcript.done") $("say").textContent = ev.transcript };
+    ch.onmessage = function (e) {
+      var ev = JSON.parse(e.data);
+      if (ev.type === "response.output_audio_transcript.done") $("say").textContent = ev.transcript;
+      else if (ev.type === "output_audio_buffer.started") { clearTimeout(v.turn); mic.enabled = false; v.label = es ? "AIRA está hablando" : "AIRA is speaking"; show() }
+      else if (ev.type === "output_audio_buffer.stopped" || ev.type === "output_audio_buffer.cleared") v.turn = setTimeout(function () {
+        if (ch.readyState !== "open") return; ch.send(JSON.stringify({ type: "input_audio_buffer.clear" })); mic.enabled = true; v.label = es ? "Tu turno, te escucho" : "Your turn, I'm listening"; show() }, 500);
+    };
+    function show() { if (V === v) $("vstate").textContent = (v.label || (es ? "Conectando…" : "Connecting…")) + (v.left > 0 ? (es ? " · quedan " + v.left + " s" : " · " + v.left + " s left") : "") }
     ch.onclose = function () { if (V === v) endVoice() };
     await v.pc.setLocalDescription(await v.pc.createOffer());
-    var r = await fetch("https://xdofwnncvhgdcsxlslci.supabase.co/functions/v1/aira-pro/demo/voice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sdp: v.pc.localDescription.sdp }) });
+    var r = await fetch("https://xdofwnncvhgdcsxlslci.supabase.co/functions/v1/aira-pro/demo/voice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sdp: v.pc.localDescription.sdp, owner: localStorage.getItem("aira_owner") || undefined }) });
     var j = await r.json(); if (!r.ok) throw { code: j.error };
+    callId = j.id;
     await v.pc.setRemoteDescription({ type: "answer", sdp: j.sdp });
-    var left = j.seconds; document.querySelector(".orb").classList.add("on"); $("talk").textContent = es ? "Terminar" : "End";
-    v.timer = setInterval(function () { if (--left <= 0) return endVoice(); $("vstate").textContent = (es ? "Te escucho · quedan " : "Listening · ") + left + (es ? " s" : " s left") }, 1000);
+    setTimeout(function () { if (V === v && !connected) { report(); endVoice(es ? "No se pudo conectar. No te descontamos el intento." : "Couldn't connect. This try doesn't count.") } }, 12000);
+    v.left = j.seconds; document.querySelector(".orb").classList.add("on"); $("talk").textContent = es ? "Terminar" : "End";
+    if (j.seconds) v.timer = setInterval(function () { if (--v.left <= 0) return endVoice(); show() }, 1000);
+    show();
   } catch (e) {
-    if (V !== v) return; V = null; if (v.mic) v.mic.getTracks().forEach(function (t) { t.stop() }); v.pc.close();
+    report(); if (V !== v) return; V = null; if (v.mic) v.mic.getTracks().forEach(function (t) { t.stop() }); v.pc.close();
     var t = NO[e.code]; $("vstate").textContent = t ? t[es ? 1 : 0] : e.name === "NotAllowedError" ? (es ? "Necesito permiso para usar el micrófono." : "I need permission to use the microphone.") : (es ? "No pude iniciar la voz. Podés escribir abajo." : "I couldn't start the voice. You can type below.");
   }
 }
