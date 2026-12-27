@@ -417,11 +417,14 @@ for (const id of ["pass", "pass2"]) {
   b.onclick = () => { const i = $(id); i.type = i.type === "password" ? "text" : "password"; b.textContent = i.type === "password" ? "Mostrar contraseña" : "Ocultar contraseña"; };
   $(id).closest("label").after(b);
 }
+// Acceso desde la demo (/pro/?volver=probar): entra con Google y vuelve a la prueba.
+const volver = new URLSearchParams(location.search).get("volver") === "probar";
+if (volver) { sessionStorage.setItem("volver", "probar"); if (!location.hash) setTimeout(() => sb.auth.getSession().then(({ data }) => data.session ? location.replace("/probar/") : $("google").click()), 0); }
 $("google").onclick = () => { const n = crypto.randomUUID(); sessionStorage.setItem("g", n); location.assign(`${URL_}/functions/v1/aira-pro/auth/google?n=${n}`); };
 if (location.hash.startsWith("#login=")) {
   const h = new URLSearchParams(location.hash.slice(1)); history.replaceState(null, "", location.pathname);
   // Solo se acepta si este mismo navegador pidió entrar.
-  if (h.get("n") === sessionStorage.getItem("g")) sb.auth.verifyOtp({ token_hash: h.get("login"), type: "magiclink" }).then(({ error }) => { sessionStorage.removeItem("g"); if (error) say("No se pudo entrar con Google. Probá de nuevo."); else load(); });
+  if (h.get("n") === sessionStorage.getItem("g")) sb.auth.verifyOtp({ token_hash: h.get("login"), type: "magiclink" }).then(({ error }) => { sessionStorage.removeItem("g"); if (!error && sessionStorage.getItem("volver") === "probar") { sessionStorage.removeItem("volver"); return location.replace("/probar/"); } if (error) say("No se pudo entrar con Google. Probá de nuevo."); else load(); });
 }
 $("out").onclick = run(async () => { await sb.auth.signOut(); location.reload(); });
 if (location.search.includes("email=confirmado")) say("Email confirmado.");

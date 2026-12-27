@@ -24,14 +24,14 @@ button,.btn{font:inherit;font-weight:700;border-radius:10px;border:1px solid var
 (function(){var q=new URLSearchParams(location.search).get('lang'),s;try{if(q==='es'||q==='en')localStorage.setItem('aira_lang',q);s=localStorage.getItem('aira_lang')}catch(e){}var p=q||s||(navigator.language||'en').slice(0,2),h=document.documentElement;h.lang=p==='es'?'es':'en';h.setAttribute('data-lang',h.lang)})();
 function lang(){var h=document.documentElement,n=h.getAttribute('data-lang')==='es'?'en':'es';h.setAttribute('data-lang',n);h.lang=n;try{localStorage.setItem('aira_lang',n)}catch(e){}}
 </script>
-<script>(function(){var m=location.hash.match(/titular=([\w-]+)/);if(m){localStorage.setItem("aira_owner",m[1]);history.replaceState(null,"",location.pathname+location.search)}})()</script>
+<script>(function(){var m=location.hash.match(/titular=([\w-]+)/);if(m){localStorage.setItem("aira_owner",m[1]);history.replaceState(null,"",location.pathname+location.search)}addEventListener("hashchange",function(){if(/titular=/.test(location.hash))location.reload()})})()</script>
 </head>
 <body>
 <header><img src="../assets/icon.png" alt=""><a class="brand" href="../">AIRA Adaptive</a><button class="lang" type="button" onclick="lang();location.reload()" style="background:none;border:1px solid var(--line);color:var(--accent);border-radius:8px;padding:4px 12px"><span lang="en">ES</span><span lang="es">EN</span></button></header>
 <main>
 <div class="orb" aria-hidden="true"></div>
 <p id="say" aria-live="polite"></p>
-<p><button type="button" id="talk" class="big"><span lang="en">🎙 Talk with AIRA</span><span lang="es">🎙 Hablar con AIRA</span></button></p>
+<p><span id="badge" hidden style="display:block;margin-bottom:8px;font-weight:700"><span lang="en">Owner mode · no demo limits</span><span lang="es">Modo titular · sin límites de demo</span></span><button type="button" id="talk" class="big"><span lang="en">🎙 Talk with AIRA</span><span lang="es">🎙 Hablar con AIRA</span></button></p>
 <p class="muted" id="vstate" aria-live="polite"><span lang="en">Real voice conversation, up to 90 seconds. Or type below.</span><span lang="es">Conversación real por voz, hasta 90 segundos. O escribí abajo.</span></p>
 <form id="f"><input id="t" maxlength="300" autocomplete="off" aria-label="Respuesta / Answer"><button type="submit"><span lang="en">Send</span><span lang="es">Enviar</span></button></form>
 <div id="result" hidden>
@@ -55,6 +55,19 @@ function endVoice(msg) {
 }
 var NO = { demo_visitor_limit: ["You've used today's free conversations. You can keep typing below.", "Ya usaste las conversaciones gratuitas de hoy. Podés seguir escribiendo abajo."],
   demo_day_limit: ["Today's free voice demos are used up. You can keep typing below.", "Las demos de voz de hoy se agotaron. Podés seguir escribiendo abajo."] };
+var DEMO = "https://xdofwnncvhgdcsxlslci.supabase.co/functions/v1/aira-pro/demo/voice";
+// Sesión ya iniciada en el sitio (entrar con Google): solo se carga la librería si existe.
+var SESSION = !localStorage.getItem("sb-xdofwnncvhgdcsxlslci-auth-token") ? Promise.resolve(null) : new Promise(function (ok) {
+  var s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
+  s.onload = function () { window.supabase.createClient("https://xdofwnncvhgdcsxlslci.supabase.co", "sb_publishable_nw9_aFTrH39QTL7Qcy6wgA_myxCRuF7").auth.getSession().then(function (r) { ok(r.data.session && r.data.session.access_token) }, function () { ok(null) }) };
+  s.onerror = function () { ok(null) }; document.head.appendChild(s);
+});
+async function headers() { var t = await SESSION, h = { "Content-Type": "application/json" }; if (t) h.Authorization = "Bearer " + t; return h }
+(async function () {
+  var key = localStorage.getItem("aira_owner") || undefined; if (!key && !(await SESSION)) return;
+  var r = await fetch(DEMO, { method: "POST", headers: await headers(), body: JSON.stringify({ check: true, owner: key }) });
+  if (r.ok && (await r.json()).owner) { $("badge").hidden = false; $("vstate").textContent = es ? "Conversación real por voz. O escribí abajo." : "Real voice conversation. Or type below."; }
+})().catch(function () {});
 async function startVoice() {
   var v = V = { pc: new RTCPeerConnection(), mic: null }, callId = null, connected = false;
   $("vstate").textContent = es ? "Conectando…" : "Connecting…";
@@ -81,7 +94,7 @@ async function startVoice() {
     function show() { if (V === v) $("vstate").textContent = (v.label || (es ? "Conectando…" : "Connecting…")) + (v.left > 0 ? (es ? " · quedan " + v.left + " s" : " · " + v.left + " s left") : "") }
     ch.onclose = function () { if (V === v) endVoice() };
     await v.pc.setLocalDescription(await v.pc.createOffer());
-    var r = await fetch("https://xdofwnncvhgdcsxlslci.supabase.co/functions/v1/aira-pro/demo/voice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sdp: v.pc.localDescription.sdp, owner: localStorage.getItem("aira_owner") || undefined }) });
+    var r = await fetch(DEMO, { method: "POST", headers: await headers(), body: JSON.stringify({ sdp: v.pc.localDescription.sdp, owner: localStorage.getItem("aira_owner") || undefined }) });
     var j = await r.json(); if (!r.ok) throw { code: j.error };
     callId = j.id;
     await v.pc.setRemoteDescription({ type: "answer", sdp: j.sdp });
