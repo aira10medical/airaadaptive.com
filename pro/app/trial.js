@@ -1,0 +1,88 @@
+// Prueba gratuita: la misma aplicación, con datos ficticios que viven solo en esta pestaña.
+// Nada de acá lee ni escribe datos reales. Lo único que sale a la red es la adaptación (/demo) y la voz (/demo/voice).
+window.AiraTrial = (function () {
+  "use strict";
+  var BASE = "https://xdofwnncvhgdcsxlslci.supabase.co/functions/v1/aira-pro";
+  var en = false, talk = {}, adapted = false;
+  var L = function (es, eng) { return en ? eng : es; };
+  var at = function (days, hour, min) { var d = new Date(); d.setDate(d.getDate() + days); d.setHours(hour, min || 0, 0, 0); return d.toISOString(); };
+  var db = null, seq = 100;
+
+  function seed(profile, name) {
+    var svc = profile.services === "Tratamientos" ? [L("Tratamiento inicial", "First treatment"), L("Control", "Follow-up visit")]
+      : profile.services === "Productos" ? [L("Pedido habitual", "Regular order"), L("Novedad del mes", "New arrival")]
+      : [L("Servicio principal", "Main service"), L("Primera consulta", "First meeting")];
+    var names = en ? ["Emma Carter", "Liam Brooks", "Olivia Reed", "Noah Hayes"] : ["María López", "Juan Pérez", "Carla Gómez", "Diego Ruiz"];
+    var stages = ["consulta", "evaluación", "presupuesto", "reservado"];
+    var patients = names.map(function (n, i) { return { id: "d" + i, name: n, contact: "", interest: svc[i % 2], stage: stages[i], updated_at: at(-i, 10),
+      next_step: [L("Enviar propuesta", "Send proposal"), L("Llamar para coordinar", "Call to schedule"), L("Hacer seguimiento", "Follow up"), ""][i], notes: L("Ficha de demostración", "Demo record") }; });
+    var appts = [[0, 10, 0], [0, 15, 1], [1, 11, 2], [2, 17, 3]].map(function (x, i) { return { id: "a" + i, patient: names[x[2]], starts_at: at(x[0], x[1]), kind: svc[i % 2], status: "reservado", confirmed: i === 0, amount: 30 + i * 10, currency: "USD" }; });
+    var msgs = [
+      { id: "m1", sender: names[1], channel: "WhatsApp", body: L("Hola, ¿tienen lugar esta semana?", "Hi, do you have availability this week?"), motive: L("Pide un turno", "Wants to book"), status: "borrador",
+        draft: L("¡Hola, Juan! Sí: tengo lugar mañana a las 11. ¿Te lo reservo?", "Hi Liam! Yes, I have tomorrow at 11. Shall I book it for you?"), urgent: true, demo: true, created_at: at(0, 9) },
+      { id: "m2", sender: names[2], channel: "Instagram", body: L("¿Cuánto sale?", "How much is it?"), motive: L("Consulta de valor", "Asks about price"), status: "nuevo", urgent: false, demo: true, created_at: at(0, 8) }];
+    return { patients: patients, appointments: appts, messages: msgs, activity: [{ actor: "HYDRA", detail: L("Preparó un borrador para tu aprobación", "Prepared a draft for your approval"), at: at(0, 9) }],
+      sales: { bookings: 4, without_value: 0, totals: { USD: { booked: 180, collected: 70 } }, rows: [] }, prefs: {}, conversations: [], feedback: {}, connections: [], instagram_user: "", sheet: null,
+      channels_ready: { gmail: true, google_calendar: true, google_sheets: true, excel: true, whatsapp: true, instagram: false }, meta_signup: null,
+      config: { professional: name || "", practice_name: "", procedures: svc.map(function (s, i) { return { name: s, price: "USD " + (30 + i * 15) }; }) }, profile: profile };
+  }
+
+  var profile = function (p) {
+    return Object.assign({ industry: "otro", health: false, kind: L("negocio", "business"), person: L("cliente", "client"), industries: [], voice: "" },
+      { people: "Clientes", services: "Servicios", side: [], inbox: "Mensajes" }, p || {});
+  };
+
+  /** Adapta la demostración a lo que la persona cuenta (motor Chameleon real, sin guardar nada). */
+  async function adapt(text) {
+    var r = await fetch(BASE + "/demo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state: talk, text: text, lang: en ? "en" : "es" }) });
+    if (!r.ok) throw new Error(L("Probemos otra vez.", "Let's try again."));
+    var j = await r.json();
+    if (!j.done) { talk = j.state; return j.say; }
+    var name = talk.name || ""; talk = {}; adapted = true;
+    db = seed(profile(j.profile), name);
+    return j.say;
+  }
+
+  function chat(body) {
+    return (async function () {
+      var text = String(body.text || "").trim();
+      var reply;
+      if (!adapted) reply = await adapt(text);
+      else reply = L("Puedo abrir tu agenda, mostrarte clientes y mensajes, o conectar tus canales. Para conversar libremente, tocá el micrófono.",
+        "I can open your calendar, show clients and messages, or connect your channels. To chat freely, tap the microphone.");
+      var history = (body.history || []).concat([{ role: "user", content: text }, { role: "assistant", content: reply }]);
+      return { conversation_id: null, messages: history };
+    })();
+  }
+
+  return {
+    set lang(v) { en = v === "en"; },
+    reset: function () { db = seed(profile(), ""); talk = {}; adapted = false; },
+    adapt: adapt,
+    add: function (kind, data) {
+      if (kind === "turno") {
+        var when = new Date(data.cuando || at(1, 12)); if (isNaN(when)) when = new Date(at(1, 12));
+        db.appointments.push({ id: "a" + (seq++), patient: String(data.nombre || L("Cliente nuevo", "New client")).slice(0, 60), starts_at: when.toISOString(), kind: L("Turno de demostración", "Demo appointment"), status: "reservado", confirmed: false, amount: null });
+      } else {
+        db.messages.unshift({ id: "m" + (seq++), sender: String(data.nombre || L("Cliente", "Client")).slice(0, 60), channel: "WhatsApp", body: L("(mensaje nuevo)", "(new message)"), motive: "Correo nuevo", status: "borrador",
+          draft: String(data.texto || "").slice(0, 600), urgent: false, demo: true, created_at: new Date().toISOString() });
+      }
+    },
+    api: async function (path, method, body, history) {
+      if (path === "/app/state") return structuredClone(db);
+      if (path === "/app/chat") return chat(Object.assign({ history: history }, body));
+      if (path === "/app/prefs") { db.prefs = body; return { prefs: db.prefs }; }
+      if (path === "/config") { db.config = Object.assign(db.config, body); return {}; }
+      var m = body && db.messages.find(function (x) { return x.id === body.id; });
+      if (path === "/app/thread" && m) { m.human = body.human; return {}; }
+      if (path === "/app/draft" && m) { m.draft = L("¡Hola! Gracias por escribir. ¿Qué día te queda mejor?", "Hi! Thanks for writing. Which day suits you best?"); m.status = "borrador"; return {}; }
+      if (path === "/app/save" && m) { m.draft = body.text; return {}; }
+      if (path === "/app/approve" && m) { m.status = "aprobado"; return { approved: true, sent: false }; }
+      if (path === "/app/followup") return { draft: L("¡Hola! ¿Cómo seguís? Quería saber si querés coordinar.", "Hi! How are you? Would you like to schedule?") };
+      if (path === "/app/patient/delete") { db.patients = db.patients.filter(function (p) { return p.id !== body.id; }); return {}; }
+      if (path === "/connect/google" || path.indexOf("/connect/") === 0) return { url: "../?plan=basic" };
+      if (path === "/app/import") return { added: 0, updated: 0, skipped: 0 };
+      return {};
+    },
+  };
+})();

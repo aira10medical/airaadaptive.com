@@ -27,7 +27,7 @@ h2{font-size:12px;font-weight:600;color:var(--muted);margin:16px 10px 4px}
 .foot{padding:10px;border-top:1px solid var(--line)}
 main{flex:1;display:flex;flex-direction:column;min-width:0;position:relative}
 header{display:flex;align-items:center;gap:8px;padding:8px 12px}
-header b{letter-spacing:.14em;font-size:13px} header .muted{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+header b{letter-spacing:.14em;font-size:13px;white-space:nowrap} header .muted{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 header .sp{flex:1}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--urgent);position:absolute;top:6px;right:6px}
 #log{flex:1;overflow-y:auto;padding:12px 16px 24px}
@@ -94,6 +94,18 @@ dialog.small .send:last-child{position:sticky;bottom:-18px;background:var(--pane
 #hello .mark{letter-spacing:.22em;font-size:13px;font-weight:700;display:flex;align-items:center;gap:8px} #hello .mark img{width:22px;height:22px}
 #orb{width:min(150px,34vw);aspect-ratio:1;border-radius:50%;flex:none;background:radial-gradient(circle at 35% 30%,#fff 0,#b9c8e6 18%,#4a679c 52%,#16294a 78%,transparent 79%);box-shadow:0 0 60px #6f8fce55;animation:breathe 5s ease-in-out infinite}
 #hello.live #orb{animation-duration:2.2s;box-shadow:0 0 90px #8fb0f088}
+nav{transition:width .18s}
+.navbtn span{overflow:hidden;text-overflow:ellipsis}
+nav.mini{width:58px} nav.mini .navbtn{justify-content:center;padding:9px 0} nav.mini .navbtn span,nav.mini #history,nav.mini .foot,nav.mini .soon{display:none}
+#home{display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;padding-top:4vh}
+#home .orb{width:clamp(110px,26vw,160px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0,#b9c8e6 18%,#4a679c 52%,#16294a 78%,transparent 79%);box-shadow:0 0 60px #6f8fce55;animation:breathe 5s ease-in-out infinite}
+#home.live .orb{animation-duration:2.2s;box-shadow:0 0 90px #8fb0f088}
+#home h1{font-size:clamp(20px,4.5vw,26px);font-weight:500;margin:0} #home>.muted{font-size:15px}
+#home .ai{max-width:52ch;text-align:center} #home .ai>p{font-size:17px} #home .ai>.tools{justify-content:center} #home .card{text-align:left;width:min(640px,100%);margin:8px auto 0}
+#home>details{width:100%;text-align:left} #home>details>summary{cursor:pointer;color:var(--muted);font-size:13px;text-align:center} #home>details>div{display:flex;flex-direction:column;gap:14px;margin-top:10px}
+.mic{width:64px;height:64px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;flex:none} .mic svg{width:26px;height:26px} .mic[aria-pressed="true"]{background:var(--urgent);color:var(--bg)}
+.back{display:flex;align-items:center;gap:10px;margin-bottom:10px;color:var(--muted);font-size:13px;text-align:left} .back i{width:26px;height:26px;border-radius:50%;flex:none;background:radial-gradient(circle at 35% 30%,#fff,#4a679c 60%,#16294a)}
+.legal a{color:var(--muted)}
 @keyframes breathe{50%{transform:scale(1.07)}} @media(prefers-reduced-motion:reduce){#orb{animation:none}}
 #say{font-size:clamp(21px,5vw,27px);font-weight:500;margin:0;max-width:30ch;line-height:1.35} #heard{min-height:1.6em;margin:0}
 #talk{width:76px;height:76px;border-radius:50%;background:var(--accent);color:var(--bg);display:grid;place-items:center;flex:none} #talk svg{width:30px;height:30px} #talk[aria-pressed="true"]{background:var(--urgent)}
@@ -153,16 +165,40 @@ dialog.small .send:last-child{position:sticky;bottom:-18px;background:var(--pane
 <dialog id="panel" class="small"></dialog>
 <input id="sheet" type="file" accept=".xlsx,.csv" hidden>
 <div id="toast" role="status" hidden></div>
+<script src="trial.js?v=4"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 const URL_ = "https://xdofwnncvhgdcsxlslci.supabase.co", KEY = "sb_publishable_nw9_aFTrH39QTL7Qcy6wgA_myxCRuF7";
 const sb = supabase.createClient(URL_, KEY), $ = (i) => document.getElementById(i);
+// Prueba gratuita (/probar/): esta misma aplicación con datos ficticios. La clave del titular llega en el fragmento y se quita.
+const TRIAL = new URLSearchParams(location.search).has("demo");
+{ const m = location.hash.match(/titular=([\w-]+)/); if (m) { try { localStorage.setItem("aira_owner", m[1]); } catch {} history.replaceState(null, "", location.pathname + location.search); } }
 /* ── Idioma ES/EN: se detecta, se puede cambiar y se recuerda. El español es el texto original. ── */
 let LANG = "es";
 try { const q = new URLSearchParams(location.search).get("lang"); if (q === "es" || q === "en") localStorage.setItem("aira_lang", q);
   LANG = localStorage.getItem("aira_lang") || ((navigator.language || "es").slice(0, 2) === "es" ? "es" : "en"); } catch {}
 const LOCALE = () => (LANG === "en" ? "en-US" : "es-AR");
 const EN = Object.fromEntries(`Nuevo|New
+AIRA|AIRA
+Seguimiento|Follow-up
+Automatizaciones|Automations
+Informes|Reports
+Conexiones|Connections
+Recordatorios de turnos|Appointment reminders
+Confirmaciones|Confirmations
+Lista de espera|Waitlist
+Ofertas de turnos liberados|Offers for freed slots
+Preparo, vos aprobás|I prepare, you approve
+Descubrí lo que puedo hacer por tu negocio.|Discover what I can do for your business.
+Volver a AIRA|Back to AIRA
+Crear mi cuenta|Create my account
+Modo titular|Owner mode
+AIRA está hablando.|AIRA is speaking.
+Tu turno, te escucho.|Your turn, I am listening.
+Gracias por conversar. Cuando quieras, seguimos.|Thanks for talking. We can continue whenever you like.
+Gracias por conversar tanto hoy. Sigamos por escrito.|Thanks for chatting so much today. Let us continue in writing.
+Hoy estoy conversando con mucha gente. Escribime y seguimos.|I am having many conversations today. Write to me and we will continue.
+Activá el micrófono y conversamos.|Allow the microphone and let us talk.
 Bandeja|Inbox
 Agenda|Calendar
 Clientes|Clients
@@ -472,10 +508,11 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   .observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["placeholder", "title", "aria-label"] });
 { const b = document.createElement("button"); b.type = "button"; b.className = "ico"; b.id = "langBtn"; b.textContent = LANG === "en" ? "ES" : "EN";
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
-  b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname); };
+  b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2026-12-27.2"; // subir en cada publicación
+const VERSION = "2026-12-27.3"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
+  if (TRIAL) return false;
   try {
     const h = await (await fetch(location.pathname, { cache: "reload" })).text(), v = h.match(/const VERSION = "([^"]+)"/)?.[1];
     if (v && v !== VERSION && sessionStorage.getItem("v") !== v) { sessionStorage.setItem("v", v); location.reload(); return true; }
@@ -513,6 +550,7 @@ const svg = (n) => { const s = document.createElementNS("http://www.w3.org/2000/
 document.querySelectorAll("[data-i]").forEach((e) => e.prepend(svg(e.dataset.i)));
 
 async function api(path, method = "GET", body) {
+  if (TRIAL) return AiraTrial.api(path, method, body, MSGS.filter((x) => !(x.role === "user" && x.content === body?.text)));
   const { data } = await sb.auth.getSession();
   if (!data.session) return location.replace("../");
   const r = await fetch(`${URL_}/functions/v1/aira-pro${path}`, { method, headers: { apikey: KEY, Authorization: `Bearer ${data.session.access_token}`, "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
@@ -555,7 +593,8 @@ function rating(target) {
 /* ── Voz neuronal (OpenAI Realtime por WebRTC): una sola voz para conversar y para leer ── */
 let RT = null;
 const hint = () => (!S || S.profile?.health !== false ? "AIRA no envía nada sin tu aprobación. No reemplaza el juicio médico." : "AIRA no envía nada sin tu aprobación.");
-const status = (t) => ($("hint").textContent = t ?? hint());
+let LEGAL = ""; // en la prueba, el pie legal vuelve cuando no hay un estado de voz que mostrar
+const status = (t) => { if (TRIAL && LEGAL && !t) return ($("hint").innerHTML = LEGAL); return ($("hint").textContent = t ?? hint()); };
 /** Consumo del mes: una línea y una barra; avisa una vez al llegar al 80 % y al 100 %. */
 function meter(u) {
   if (!u) return;
@@ -572,7 +611,8 @@ function stopVoice(msg) {
   clearTimeout(r.idle); clearTimeout(r.max); clearInterval(r.tick);
   r.mic?.getTracks().forEach((t) => t.stop()); r.pc.close(); r.audio.srcObject = null;
   $("voice").setAttribute("aria-pressed", false); status();
-  api("/app/voice/usage", "POST", { id: r.id, seconds: (Date.now() - r.start) / 1000, ...r.usage }).catch(() => {});
+  clearTimeout(r.turn); paintMic();
+  if (!TRIAL) api("/app/voice/usage", "POST", { id: r.id, seconds: (Date.now() - r.start) / 1000, ...r.usage }).catch(() => {});
   if (msg) toast(msg);
 }
 const emit = (r, ev) => r.ch.readyState === "open" && r.ch.send(JSON.stringify(ev));
@@ -580,6 +620,7 @@ function idle(r) { clearTimeout(r.idle); r.idle = setTimeout(() => RT === r && s
 function respond(r) { if (r.active) r.pending = true; else { r.active = true; emit(r, { type: "response.create" }); } }
 async function onEvent(r, ev) {
   if (RT !== r) return;
+  if (TRIAL && await trialEvent(r, ev)) return;
   if (ev.type === "conversation.item.input_audio_transcription.completed") return void r.heard?.(String(ev.transcript ?? "").trim());
   if (ev.type === "input_audio_buffer.speech_started") { idle(r); status("Te escucho…"); }
   else if (ev.type === "output_audio_buffer.started") { r.speaking = true; clearTimeout(r.idle); if (r.mic) status("AIRA está hablando. Podés interrumpirla."); }
@@ -602,6 +643,59 @@ async function onEvent(r, ev) {
     respond(r); idle(r);
   } else if (ev.type === "error") console.log("voz", ev.error?.code, ev.error?.message);
 }
+/* ── Voz en la prueba gratuita ── */
+const DEMO_VOICE = URL_ + "/functions/v1/aira-pro/demo/voice";
+async function trialAuth() { const { data } = await sb.auth.getSession(), h = { "Content-Type": "application/json" }; if (data.session) h.Authorization = "Bearer " + data.session.access_token; return h; }
+const ownerKey = () => { try { return localStorage.getItem("aira_owner") || undefined; } catch {} };
+const NO_VOICE = { demo_visitor_limit: "Gracias por conversar tanto hoy. Sigamos por escrito.", demo_day_limit: "Hoy estoy conversando con mucha gente. Escribime y seguimos." };
+async function trialCall(r) {
+  const res = await fetch(DEMO_VOICE, { method: "POST", headers: await trialAuth(), body: JSON.stringify({ sdp: r.pc.localDescription.sdp, owner: ownerKey() }) });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(NO_VOICE[j.error] ?? "La voz no está disponible ahora.");
+  r.callId = j.id; r.limit = j.seconds;
+  await r.pc.setRemoteDescription({ type: "answer", sdp: j.sdp });
+}
+const MODULES_ES = { aira: "aira", agenda: "agenda", clientes: "patients", mensajes: "messages", ventas: "sales", seguimiento: "tasks", automatizaciones: "automations", informes: "reports", conexiones: "connectors", configuracion: "settings" };
+const tool = (name, description, properties, required = []) => ({ type: "function", name, description, parameters: { type: "object", properties, required } });
+const text_ = { type: "string" };
+function trialSession(r) {
+  const mic = r.mic?.getAudioTracks()[0];
+  if (mic) mic.enabled = false; // mientras AIRA habla no se escucha a sí misma
+  RT = r; paintMic();
+  emit(r, { type: "session.update", session: { type: "realtime",
+    instructions: (LANG === "en" ? "Speak English. " : "Hablá en español rioplatense. ") + "You are AIRA, an operational assistant. You speak in first person, warm and resolute, one or two short sentences per turn, at most one question, then you wait. When the person asks to see, open or connect something, call the tool immediately and confirm in one sentence; never explain how it could be built and never offer to write button texts. When they tell you what their business does, call adaptar_negocio. This is a demonstration with fictitious data: say a demo action is a demo, never claim a real message was sent or a real channel connected. Lead with benefits; do not bring up limits or plans unless asked. Never invent features, results or prices.",
+    tools: [tool("abrir_modulo", "Abre un módulo de la aplicación.", { modulo: { type: "string", enum: Object.keys(MODULES_ES) } }, ["modulo"]),
+      tool("mostrar_conexiones", "Muestra los botones y el estado real de las aplicaciones pedidas.", { apps: { type: "array", items: { type: "string", enum: APPS.map((a) => a[0]) } } }, ["apps"]),
+      tool("adaptar_negocio", "Adapta la demostración a la actividad de la persona.", { actividad: text_, nombre: text_ }, ["actividad"]),
+      tool("agendar_demo", "Agrega un turno de demostración y muestra la agenda.", { nombre: text_, cuando: { type: "string", description: "ISO 8601" } }, ["nombre"]),
+      tool("preparar_mensaje_demo", "Prepara un borrador de mensaje de demostración para aprobar.", { nombre: text_, texto: text_ }, ["texto"])],
+    max_output_tokens: 600, audio: { input: { turn_detection: { type: "semantic_vad", eagerness: "low", create_response: true, interrupt_response: false } } } } });
+  emit(r, { type: "response.create", response: { instructions: LANG === "en" ? "Say only: Hi, I'm AIRA. Shall we talk?" : "Decí solamente: Hola, soy AIRA. ¿Hablamos?" } });
+  if (r.limit) r.max = setTimeout(() => RT === r && stopVoice("Gracias por conversar. Cuando quieras, seguimos."), r.limit * 1000);
+  r.pc.onconnectionstatechange = () => RT === r && ["failed", "disconnected"].includes(r.pc.connectionState) && stopVoice("Se cortó la voz.");
+  return r;
+}
+async function trialEvent(r, ev) {
+  const mic = r.mic?.getAudioTracks()[0];
+  if (ev.type === "output_audio_buffer.started") { clearTimeout(r.turn); if (mic) mic.enabled = false; status("AIRA está hablando."); return true; }
+  if (ev.type === "output_audio_buffer.stopped" || ev.type === "output_audio_buffer.cleared") {
+    r.turn = setTimeout(() => { if (RT !== r) return; emit(r, { type: "input_audio_buffer.clear" }); if (mic) mic.enabled = true; status("Tu turno, te escucho."); }, 500); return true; }
+  if (ev.type === "response.output_audio_transcript.done") { MSGS = [...MSGS, { role: "assistant", content: ev.transcript, spoken: true }]; rerender(); return true; }
+  if (ev.type === "response.function_call_arguments.done") {
+    let a = {}; try { a = JSON.parse(ev.arguments); } catch {}
+    let out = "ok";
+    try {
+      if (ev.name === "abrir_modulo") await go(MODULES_ES[a.modulo] ?? "aira");
+      else if (ev.name === "mostrar_conexiones") showConnections(a.apps ?? []);
+      else if (ev.name === "adaptar_negocio") { await AiraTrial.adapt(a.nombre ? `Soy ${a.nombre}, ${a.actividad}` : a.actividad); await AiraTrial.adapt(a.actividad); await refresh(); navigation(); rerender(); out = `Interfaz adaptada. Menú: ${S.profile.side.join(", ")}.`; }
+      else if (ev.name === "agendar_demo") { AiraTrial.add("turno", a); await go("agenda"); out = "Turno de demostración agregado; la agenda está en pantalla."; }
+      else if (ev.name === "preparar_mensaje_demo") { AiraTrial.add("mensaje", a); await go("messages"); out = "Borrador de demostración en pantalla, esperando aprobación. No se envió nada."; }
+    } catch (e) { out = e.message; }
+    emit(r, { type: "conversation.item.create", item: { type: "function_call_output", call_id: ev.call_id, output: out } });
+    emit(r, { type: "response.create" }); return true;
+  }
+  return false;
+}
 /** Abre la sesión de voz. Con micrófono es conversación; sin micrófono, solo lectura. */
 async function startVoice(withMic) {
   if (await fresh()) throw new Error("Actualizando la voz…");
@@ -610,7 +704,7 @@ async function startVoice(withMic) {
   if (withMic) r.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   try {
     status("Conectando la voz…");
-    const t = await api("/app/voice/session", "POST", { kind: withMic ? "conversacion" : "lectura" });
+    const t = TRIAL ? {} : await api("/app/voice/session", "POST", { kind: withMic ? "conversacion" : "lectura" });
     r.id = t.id; r.start = Date.now(); r.audio.autoplay = true; r.pc = new RTCPeerConnection();
     r.pc.ontrack = (e) => (r.audio.srcObject = e.streams[0]);
     if (r.mic) r.pc.addTrack(r.mic.getAudioTracks()[0], r.mic); else r.pc.addTransceiver("audio", { direction: "recvonly" });
@@ -618,11 +712,15 @@ async function startVoice(withMic) {
     const opened = new Promise((ok, no) => { r.ch.onopen = ok; setTimeout(() => no(new Error("No se pudo conectar la voz.")), 15000); });
     r.ch.onmessage = (e) => onEvent(r, JSON.parse(e.data));
     await r.pc.setLocalDescription(await r.pc.createOffer());
-    const a = await fetch("https://api.openai.com/v1/realtime/calls", { method: "POST", headers: { Authorization: `Bearer ${t.secret}`, "Content-Type": "application/sdp" }, body: r.pc.localDescription.sdp });
-    if (!a.ok) throw new Error("No se pudo conectar la voz.");
-    await r.pc.setRemoteDescription({ type: "answer", sdp: await a.text() });
+    if (TRIAL) await trialCall(r);
+    else {
+      const a = await fetch("https://api.openai.com/v1/realtime/calls", { method: "POST", headers: { Authorization: `Bearer ${t.secret}`, "Content-Type": "application/sdp" }, body: r.pc.localDescription.sdp });
+      if (!a.ok) throw new Error("No se pudo conectar la voz.");
+      await r.pc.setRemoteDescription({ type: "answer", sdp: await a.text() });
+    }
     await opened;
     const rt = { type: "realtime" };
+    if (TRIAL) return trialSession(r);
     if (withMic === "alta") { // durante el alta no responde sola: transcribe y lee la pregunta del motor
       r.heard = hear;
       rt.audio = { input: { transcription: { model: "gpt-transcribe", languages: ["es", "en"] }, turn_detection: { type: "semantic_vad", create_response: false, interrupt_response: true } } };
@@ -689,6 +787,9 @@ function messageRow(m, group) {
     urgent ? "Urgente" : m.human && m.status !== "aprobado" ? "Con vos" : { nuevo: "Nuevo", borrador: "Borrador", aprobado: "Aprobado" }[m.status], urgent ? "urgent" : "", content, group);
 }
 const VIEWS = {
+  automations: () => card("Automatizaciones", "", [["cal", "Recordatorios de turnos"], ["yes", "Confirmaciones"], ["tasks", "Lista de espera"], ["redo", "Ofertas de turnos liberados"]].map(([ic, t]) =>
+    el("div", "line", svg(ic), el("span", "", t), el("span", "sp"), el("span", "muted", "Preparo, vos aprobás"))), ""),
+  reports: () => { const out = card("Informes", "", [summary() ?? el("div", "muted", "Sin novedades."), el("div", "send", btn("pill", "Exportar", exportSheet))], ""); return out; },
   services: () => { const link = el("a", "muted", "Editar lista y precios"); link.href = "../";
     return card(S.profile.services, `${(S.config.procedures ?? []).length}`, [...(S.config.procedures ?? []).map((p) => el("div", "line", el("label", "", [p.name, p.price].filter(Boolean).join(" · ")))),
       (S.config.procedures ?? []).length ? "" : el("div", "muted", "Todavía no cargaste ninguno. Decímelos en el chat."), link], ""); },
@@ -738,7 +839,7 @@ function summary() {
 
 /* ── Catálogo de conectores: el estado que se muestra es el real ── */
 const APPS = [ // id, nombre, categoría, estado cuando no hay conexión propia
-  ["whatsapp", "WhatsApp Business", "Comunicación"], ["instagram", "Instagram", "Comunicación"], ["messenger", "Messenger", "Comunicación"],
+  ["whatsapp", "WhatsApp Business", "Comunicación"], ["instagram", "Instagram", "Comunicación", "Próximamente"], ["messenger", "Messenger", "Comunicación"],
   ["gmail", "Gmail", "Comunicación"], ["outlook", "Outlook", "Comunicación"], ["google_calendar", "Google Calendar", "Agenda"], ["calendly", "Calendly", "Agenda"],
   ["fresha", "Fresha", "Agenda"], ["booksy", "Booksy", "Agenda"], ["mindbody", "Mindbody", "Agenda"], ["hubspot", "HubSpot", "CRM"], ["kommo", "Kommo", "CRM"],
   ["zoho", "Zoho", "CRM"], ["pipedrive", "Pipedrive", "CRM"], ["salesforce", "Salesforce", "CRM"], ["excel", "Excel", "Documentos"], ["google_sheets", "Google Sheets", "Documentos", "En preparación: falta habilitarla en Google"],
@@ -763,7 +864,7 @@ function catalog() {
   const search = el("input"); search.type = "search"; search.placeholder = "Buscar aplicación"; search.setAttribute("aria-label", "Buscar aplicación");
   const groups = ["Comunicación", "Agenda", "CRM", "Documentos"].map((c) => el("section", "", el("h2", "", c), el("div", "grid", ...APPS.filter((a) => a[2] === c).map(appTile))));
   search.oninput = () => groups.forEach((g) => { const tiles = [...g.querySelectorAll(".app")]; tiles.forEach((t) => (t.hidden = !t.dataset.q.includes(search.value.trim().toLowerCase()))); g.hidden = tiles.every((t) => t.hidden); });
-  return card("Conectores", `${S.connections.length} conectado${S.connections.length === 1 ? "" : "s"}`, [search, ...groups], "");
+  return card("Conexiones", `${S.connections.length} conectado${S.connections.length === 1 ? "" : "s"}`, [search, ...groups], "");
 }
 const connectCard = (id) => { const a = APPS.find((x) => x[0] === id); return a ? card("Conectar", a[1], [appTile(a)], "") : null; };
 
@@ -902,9 +1003,9 @@ function firstSteps() {
   if (!S.connections.includes("whatsapp")) out.push(btn("pill", "Conectar WhatsApp", whatsappDialog));
   return out;
 }
-const ITEMS = { new: ["edit", "Nuevo"], inbox: ["inbox", "Mensajes", "messages"], agenda: ["cal", "Agenda", "agenda"], clients: ["user", "Clientes", "patients"], connectors: ["grid", "Conectores", "connectors"],
-  sales: ["bars", "Ventas", "sales"], services: ["doc", "Servicios", "services"], tasks: ["tasks", "Tareas", "tasks"], documents: ["doc", "Documentos", "documents"], settings: ["gear", "Configuración"] };
-const defaultSide = () => S.profile.side;
+const ITEMS = { aira: ["wave", "AIRA"], automations: ["redo", "Automatizaciones", "automations"], reports: ["doc", "Informes", "reports"], new: ["edit", "Nuevo"], inbox: ["inbox", "Mensajes", "messages"], agenda: ["cal", "Agenda", "agenda"], clients: ["user", "Clientes", "patients"], connectors: ["grid", "Conexiones", "connectors"],
+  sales: ["bars", "Ventas", "sales"], services: ["doc", "Servicios", "services"], tasks: ["tasks", "Seguimiento", "tasks"], documents: ["doc", "Documentos", "documents"], settings: ["gear", "Configuración"] };
+const defaultSide = () => ["aira", "agenda", "clients", "inbox", "sales", "tasks", "automations", "reports", "connectors", "settings"];
 const SUMMARY_NAMES = { today: "Turnos de hoy", opportunities: "Oportunidades", attention: "Requieren tu atención", value: "Valor de reservas" };
 function customize() {
   const visible = S.prefs.side ?? defaultSide(), sum = S.prefs.summary ?? Object.keys(SUMMARY_NAMES);
@@ -927,14 +1028,16 @@ const name = (k) => (k === "clients" ? people() : k === "services" ? S.profile.s
 let MORE = false;
 function navigation() {
   const item = (k) => { const [ic, , v] = ITEMS[k];
-    const b = btn("navbtn", name(k), () => k === "new" ? openConv(null) : k === "settings" ? settings() : view(v)); b.prepend(svg(ic));
+    const b = btn("navbtn", "", () => k === "new" ? openConv(null) : k === "settings" ? settings() : k === "aira" ? go("aira") : view(v)); b.append(svg(ic), el("span", "", name(k))); b.title = name(k); b.dataset.k = v ?? k;
     if (k === "documents") b.append(el("span", "soon", "pronto")); return b; };
   const visible = S.prefs.side ?? defaultSide();
-  const more = btn("navbtn", "Más", () => { MORE = !MORE; navigation(); }); more.prepend(svg("dots")); more.setAttribute("aria-expanded", MORE);
-  const tune = btn("navbtn", "Personalizar", customize); tune.prepend(svg("sliders"));
+  const more = btn("navbtn", "", () => { MORE = !MORE; navigation(); }); more.append(svg("dots"), el("span", "", "Más")); more.setAttribute("aria-expanded", MORE);
+  const tune = btn("navbtn", "", customize); tune.append(svg("sliders"), el("span", "", "Personalizar"));
   $("views").replaceChildren(...visible.map(item), more, ...(MORE ? [el("div", "", ...Object.keys(ITEMS).filter((k) => !visible.includes(k)).map(item), tune)] : []));
   $("views").lastElementChild.id = MORE ? "more" : "";
+  mark();
 }
+const mark = () => $("views").querySelectorAll(".navbtn[data-k]").forEach((b) => b.setAttribute("aria-current", b.dataset.k === (EXTRA[0] ?? "aira")));
 
 /* ── Conversación ── */
 /* ── Eliminar ficha: siempre confirma la persona ── */
@@ -969,17 +1072,47 @@ function aiNode(m, i) {
   return n;
 }
 const EXTRA = []; // vistas abiertas desde el menú (no se guardan)
+const plain = (m) => { const n = el("div", "ai", el("p", "", m.content)); (m.show ?? []).forEach((v) => { const c = v.startsWith("connect:") ? connectCard(v.slice(8)) : null; if (c) n.append(c); }); return n; };
+/** El inicio: la esfera, un subtítulo con lo último que dijo AIRA y el historial plegado. */
+let OPEN_LOG = false;
+function home(msg) {
+  const lastAi = MSGS.map((m) => m.role).lastIndexOf("assistant"), box = el("div", ""); box.id = "home";
+  const mic = btn("mic", "", () => TRIAL ? talkTrial() : $("voice").click()); mic.id = "homeMic"; mic.append(svg("mic")); mic.setAttribute("aria-label", "Hablar con AIRA"); mic.setAttribute("aria-pressed", !!RT?.mic);
+  const orb = el("div", "orb"); orb.setAttribute("aria-hidden", "true"); if (RT?.mic) box.className = "live";
+  box.append(orb);
+  if (lastAi < 0) box.append(el("h1", "", "Hola, soy AIRA. ¿Hablamos?"), el("div", "muted", "Descubrí lo que puedo hacer por tu negocio."));
+  else box.append(msg(MSGS[lastAi], lastAi));
+  box.append(mic);
+  if (!MSGS.length) {
+    const say = (t) => btn("pill", t, () => ask({ text: t }));
+    box.append(el("div", "sugs", ...(TRIAL ? [say(LANG === "en" ? "Open my calendar" : "Abrí la agenda"), say(LANG === "en" ? "Connect WhatsApp and Instagram" : "Conectar WhatsApp e Instagram"), say(LANG === "en" ? "Show my clients" : "Ver clientes")] : firstSteps())));
+  }
+  if (MSGS.length > 1) { const d = el("details", "", el("summary", "", "Historial"), el("div", "", ...MSGS.map(msg))); d.open = OPEN_LOG; d.ontoggle = () => (OPEN_LOG = d.open); box.append(d); }
+  return box;
+}
+function paintMic() { const b = $("homeMic"), on = !!RT?.mic; b?.setAttribute("aria-pressed", on); $("home")?.classList.toggle("live", on); }
+async function talkTrial() {
+  if (RT) return stopVoice();
+  try { await startVoice(true); $("voice").setAttribute("aria-pressed", true); }
+  catch (e) { toast(e.name === "NotAllowedError" || e.name === "NotFoundError" ? "Activá el micrófono y conversamos." : e.message); }
+}
 function rerender() {
   const open = [...document.querySelectorAll("details.row[open]")].map((d) => d.name + "|" + d.dataset.key), top = $("log").scrollTop;
-  const nodes = MSGS.map((m, i) => m.role === "user" ? el("div", "me", [m.content, ...(m.files ?? []).map((f) => "📎 " + f)].join("\n")) : aiNode(m, i));
-  EXTRA.forEach((v, i) => nodes.push(VIEWS[v](`x${i}-${v}`)));
-  if (!nodes.length && S) {
+  const msg = (m, i) => m.role === "user" ? el("div", "me", [m.content, ...(m.files ?? []).map((f) => "📎 " + f)].join("\n")) : m.spoken || m.local || TRIAL ? plain(m) : aiNode(m, i);
+  const nodes = [];
+  if (S && EXTRA.length) {
+    const last = MSGS.findLast((m) => m.role === "assistant"), back = btn("back", "", () => go("aira"));
+    back.append(el("i", ""), el("span", "", last ? last.content : "Volver a AIRA")); nodes.push(back);
+    EXTRA.forEach((v, i) => nodes.push(VIEWS[v](`x${i}-${v}`)));
+  } else if (S) nodes.push(home(msg));
+  if (false) {
     const n = S.messages.filter((m) => m.status !== "aprobado").length;
     nodes.push(el("div", "empty", el("h1", "", `Hola${S.config.professional ? ", " + S.config.professional : ""}. ¿En qué te ayudo?`), summary(),
       ["gmail", "google_calendar"].some((c) => S.connections.includes(c)) ? "" : el("div", "muted", "Al conectar Google, marcá «Seleccionar todo» y tocá Continuar."),
       el("div", "sugs", ...firstSteps(), btn("pill", n ? `Mensajes pendientes (${n})` : "Mensajes", () => view("messages")), btn("pill", "Mi agenda", () => view("agenda")), btn("pill", "Mis " + people().toLowerCase(), () => view("patients")))));
   }
   $("chat").replaceChildren(...nodes);
+  mark();
   document.querySelectorAll("details.row").forEach((d) => { if (open.includes(d.name + "|" + d.dataset.key)) d.open = true; });
   $("log").scrollTop = top; scrolled();
 }
@@ -992,7 +1125,7 @@ function drawer(id, open) {
 async function view(name) {
   if (narrow()) drawer("nav", false);
   await refresh(); EXTRA.length = 0; EXTRA.push(name); rerender();
-  $("chat").lastElementChild.scrollIntoView({ block: "start" });
+  $("log").scrollTop = 0;
 }
 async function openConv(id) {
   if (narrow()) drawer("nav", false);
@@ -1056,8 +1189,43 @@ function chips() {
   $("files").replaceChildren(...FILES.map((f, i) => el("span", "chip", f.name, icon("x", "Quitar " + f.name, () => { FILES.splice(i, 1); chips(); }))));
   ready();
 }
+const WORDS = [["aira", "aira|inicio|home"], ["agenda", "agenda|calendario|turnos|calendar|appointments"], ["patients", "clientes|pacientes|fichas|clients|patients"], ["messages", "mensajes|bandeja|messages|inbox"],
+  ["sales", "ventas|sales"], ["tasks", "seguimientos?|tareas|follow.?ups?|tasks"], ["automations", "automatizacion(es)?|automations?"], ["reports", "informes|reportes|reports"], ["connectors", "conexiones|conectores|connections|connectors"], ["settings", "configuracion|ajustes|settings"]];
+const CHANNELS = { whatsapp: /whats ?app|wpp/, instagram: /instagram|\binsta\b/, messenger: /messenger/, gmail: /gmail|correo|email/, google_calendar: /google calendar/, google_sheets: /sheets|planilla|spreadsheet/ };
+const fold = (t) => t.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/[¿?¡!.,]/g, " ").replace(/\s+/g, " ").trim();
+/** Devuelve lo que la persona pidió ver o conectar, solo cuando la frase es una orden clara. */
+function order(text) {
+  const t = fold(text).replace(/^(aira |hola |por favor |please )+/, "").replace(/ (por favor|please)$/, "");
+  if (t.split(" ").length > 10) return null;
+  if (/^((quiero|quisiera|necesito|i want to|i need to) )?(conectar?|conecta(me)?|vincular?|vincula(me)?|connect|link)\b/.test(t)) {
+    const apps = Object.entries(CHANNELS).filter(([, re]) => re.test(t)).map(([k]) => k);
+    return apps.length ? { apps } : { view: "connectors" };
+  }
+  const verb = "(?:(?:quiero |quisiera |i want to )?(?:abri(?:r|me)?|mostra(?:r|me)?|ver|anda a|ir a|llevame a|open|show(?: me)?|go to|see) )";
+  for (const [view, words] of WORDS) if (new RegExp(`^${verb}?(?:(?:la|el|los|las|mi|mis|the|my) )?(?:${words})$`).test(t)) return { view };
+  return null;
+}
+function showConnections(apps) {
+  const names = apps.map((id) => APPS.find((a) => a[0] === id)?.[1]).filter(Boolean);
+  EXTRA.length = 0;
+  MSGS = [...MSGS, { role: "assistant", content: LANG === "en" ? `Here you are: ${names.join(" and ")}.` : `Acá tenés ${names.join(" e ")}.`, show: apps.map((a) => "connect:" + a), local: true }];
+  rerender();
+}
+async function go(v) {
+  if (v === "settings") return settings();
+  if (v === "aira") { if (narrow()) drawer("nav", false); EXTRA.length = 0; rerender(); return mark(); }
+  return view(v);
+}
 async function ask({ text = "", regenerate = false, voz = false }) {
-  if (BUSY) return; BUSY = true; ready(); EXTRA.length = 0;
+  if (BUSY) return;
+  const o = !regenerate && !FILES.length && order(text);
+  if (o) {
+    MSGS = [...MSGS, { role: "user", content: text }];
+    if (o.apps) { showConnections(o.apps); return MSGS.at(-1).content; }
+    const done = LANG === "en" ? "Done, it's on screen." : "Listo, ya está en pantalla.";
+    MSGS = [...MSGS, { role: "assistant", content: done, local: true }];
+    await go(o.view); return done;
+  } BUSY = true; ready(); EXTRA.length = 0;
   const files = regenerate ? [] : FILES.splice(0); chips();
   const before = [...MSGS];
   if (regenerate) MSGS = MSGS.slice(0, -1); else MSGS = [...MSGS, { role: "user", content: text, files: files.map((f) => f.name) }];
@@ -1066,7 +1234,7 @@ async function ask({ text = "", regenerate = false, voz = false }) {
     const off = -new Date().getTimezoneOffset(), pad = (n) => String(Math.floor(Math.abs(n))).padStart(2, "0");
     const now = new Date(Date.now() + off * 6e4).toISOString().slice(0, 19) + (off < 0 ? "-" : "+") + pad(off / 60) + ":" + pad(off % 60);
     const r = await api("/app/chat", "POST", { text, regenerate, lang: LANG, voz: voz || !!RT?.mic, attachments: files, conversation_id: CONV, now, tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
-    CONV = r.conversation_id; MSGS = r.messages; await refresh(); rerender(); toEnd();
+    CONV = r.conversation_id; MSGS = r.messages; await refresh(); if (TRIAL) navigation(); rerender(); toEnd();
     return MSGS.at(-1).content;
   } catch (e) { MSGS = before; if (!regenerate) { $("text").value = text; FILES = files; chips(); grow(); } rerender(); toast(e.message); }
   finally { BUSY = false; ready(); }
@@ -1101,7 +1269,7 @@ if (window.RTCPeerConnection && navigator.mediaDevices?.getUserMedia) {
   $("voice").onclick = async () => {
     if (RT?.mic) return stopVoice();
     setDict(false); $("voice").disabled = true;
-    try { await startVoice(true); $("voice").setAttribute("aria-pressed", true); status("Manos libres: hablá cuando quieras. Voz generada por IA · usá datos ficticios."); }
+    try { await startVoice(true); paintMic(); $("voice").setAttribute("aria-pressed", true); status("Manos libres: hablá cuando quieras. Voz generada por IA · usá datos ficticios."); }
     catch (e) { toast(e.name === "NotAllowedError" ? "Permití el micrófono para conversar por voz." : e.message); }
     finally { $("voice").disabled = false; }
   };
@@ -1150,26 +1318,43 @@ $("helloLang").textContent = $("langBtn").textContent; $("helloLang").onclick = 
 
 /* ── Paneles ── */
 $("biz").onclick = () => settings();
-$("navBtn").onclick = () => drawer("nav", $("nav").classList.contains("shut"));
+$("navBtn").onclick = () => {
+  if (narrow()) return drawer("nav", $("nav").classList.contains("shut"));
+  const mini = $("nav").classList.toggle("mini"); try { localStorage.setItem("aira_nav", mini ? "mini" : "full"); } catch {}
+};
 $("sideBtn").onclick = () => drawer("aside", $("aside").classList.contains("shut"));
 $("shade").onclick = () => { drawer("nav", false); drawer("aside", false); };
 addEventListener("keydown", (e) => { if (e.key === "Escape" && narrow()) $("shade").onclick(); });
 const scrolled = () => ($("down").hidden = $("log").scrollHeight - $("log").scrollTop - $("log").clientHeight < 120);
 $("log").onscroll = scrolled; $("down").onclick = toEnd;
 $("out").onclick = async () => { await sb.auth.signOut(); location.replace("../"); };
+function trialChrome() {
+  $("out").onclick = () => location.assign("../?plan=basic"); $("out").title = "Crear mi cuenta"; $("out").setAttribute("aria-label", "Crear mi cuenta");
+  const en = LANG === "en", hint = $("hint"); hint.className = "muted legal";
+  hint.innerHTML = en ? 'Free trial · fictitious data · <a href="../../privacy/">Privacy</a> · <a href="../terms/">Terms of use</a><br>Safety. Autonomy. Freedom.'
+    : 'Prueba gratuita · datos ficticios · <a href="../../privacy/">Privacidad</a> · <a href="../terms/">Condiciones de uso</a><br>Safety. Autonomy. Freedom.';
+  LEGAL = hint.innerHTML; $("out").replaceChildren(svg("user"), el("span", "", "Crear mi cuenta"));
+  // El modo titular lo decide el servidor.
+  (async () => { const r = await fetch(DEMO_VOICE, { method: "POST", headers: await trialAuth(), body: JSON.stringify({ check: true, owner: ownerKey() }) });
+    if (r.ok && (await r.json()).owner) { $("mode").textContent = "Modo titular"; $("who").textContent = "Modo titular"; } })().catch(() => {});
+}
 (async () => {
   try {
     if (await fresh()) return;
-    const me = await api("/me");
-    if (!me.active) return location.replace("../");
-    if (!narrow()) drawer("nav", true);
-    DEMO = me.env === "sandbox";
+    if (TRIAL) { AiraTrial.lang = LANG; AiraTrial.reset(); DEMO = true; $("voice").hidden = true; $("attach").hidden = true; }
+    else {
+      const me = await api("/me");
+      if (!me.active) return location.replace("../");
+      DEMO = me.env === "sandbox";
+    }
+    if (!narrow()) { drawer("nav", true); try { $("nav").classList.toggle("mini", localStorage.getItem("aira_nav") === "mini"); } catch {} }
     await refresh(); navigation();
-    $("hello").hidden = !!(S.config.industry || S.config.practice_name);
+    $("hello").hidden = TRIAL || !!(S.config.industry || S.config.practice_name);
+    if (TRIAL) trialChrome();
     $("mode").textContent = DEMO ? "Demostración · datos ficticios" : "";
     if (location.search.includes("canal=conectado")) { history.replaceState(null, "", location.pathname); EXTRA.push("connectors"); toast("Aplicación conectada."); }
     rerender(); ready();
-    const pull = async () => { if (document.hidden || BUSY || !S.connections.length) return; try { if ((await api("/app/sync", "POST")).nuevos) { await refresh(); rerender(); } } catch {} };
+    const pull = async () => { if (TRIAL || document.hidden || BUSY || !S.connections.length) return; try { if ((await api("/app/sync", "POST")).nuevos) { await refresh(); rerender(); } } catch {} };
     pull(); setInterval(pull, 180000);
   } catch (e) { toast(e.message); }
 })();
