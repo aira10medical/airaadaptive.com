@@ -184,6 +184,8 @@ Salir|Sign out
 Modo de prueba: no se realizan cobros reales.|Test mode: no real charges are made.
 Pro inactivo.|Pro inactive.
 Acceso de fundador activo. Sin cargos.|Founder access active. No charges.
+Prueba sin cargo activa. Podés contratar Pro cuando quieras.|Free trial active. You can subscribe to Pro any time.
+Tu prueba sin cargo terminó. Contratá Pro para seguir.|Your free trial has ended. Subscribe to Pro to continue.
 Suscripción suspendida por un problema de pago.|Subscription suspended due to a payment problem.
 La contratación todavía no está habilitada.|Subscribing is not enabled yet.
 Los pagos todavía no están habilitados.|Payments are not enabled yet.
@@ -280,7 +282,7 @@ function paypalButton(m) {
       // La activación la decide el servidor consultando a PayPal, no el navegador.
       for (let i = 0; i < 6; i++) {
         const m = await api("/me"); paint(m);
-        if (m.active) return say("Pago confirmado. Pro está activo.");
+        if (m.active && !m.subscription?.courtesy) return say("Pago confirmado. Pro está activo.");
         await new Promise((r) => setTimeout(r, 3000));
       }
       say("El pago todavía no está confirmado. Se activará solo cuando PayPal lo confirme.");
@@ -317,12 +319,13 @@ function message(x) {
   return d;
 }
 function paint(m) {
-  const s = m.subscription, open = s && (s.status === "active" || s.status === "suspended");
+  const s = m.subscription, free = !!s?.courtesy, open = s && !free && (s.status === "active" || s.status === "suspended");
   $("mode").textContent = m.env === "sandbox" ? "Modo de prueba: no se realizan cobros reales." : "";
   $("state").textContent = m.active ? `Pro activo. ${s.status === "cancelled" ? "Cancelado: acceso hasta el" : "Próxima renovación:"} ${new Date(s.paid_through).toLocaleDateString(LANG === "en" ? "en-US" : "es")}.`
     : s?.status === "suspended" ? "Suscripción suspendida por un problema de pago." : "Pro inactivo.";
   if (s?.founder) $("state").textContent = "Acceso de fundador activo. Sin cargos.";
-  $("buy").hidden = open || m.active; $("cancel").hidden = !open || !!s?.founder; $("done").hidden = !m.active;
+  if (free) $("state").textContent = m.active ? "Prueba sin cargo activa. Podés contratar Pro cuando quieras." : "Tu prueba sin cargo terminó. Contratá Pro para seguir.";
+  $("buy").hidden = open || (m.active && !free); $("cancel").hidden = !open || !!s?.founder; $("done").hidden = !m.active;
   if (!m.payments_ready) $("state").textContent += " La contratación todavía no está habilitada.";
   $("verify").hidden = m.email_verified || $("buy").hidden;
   if (!m.email_verified) $("buy").hidden = true;
