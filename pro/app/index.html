@@ -173,6 +173,10 @@ const sb = supabase.createClient(URL_, KEY), $ = (i) => document.getElementById(
 // Prueba gratuita (/probar/): esta misma aplicación con datos ficticios. La clave del titular llega en el fragmento y se quita.
 const TRIAL = new URLSearchParams(location.search).has("demo");
 { const m = location.hash.match(/titular=([\w-]+)/); if (m) { try { localStorage.setItem("aira_owner", m[1]); } catch {} history.replaceState(null, "", location.pathname + location.search); } }
+// ?empresa=aira entra a la cuenta madre (el servidor exige la membresía); ?empresa=mia vuelve a la propia.
+{ const e = new URLSearchParams(location.search).get("empresa"); if (e) try { e === "aira" ? localStorage.setItem("aira_org", "hq") : localStorage.removeItem("aira_org"); } catch {} }
+const ORG = () => { try { return localStorage.getItem("aira_org") === "hq" && !TRIAL ? { "x-aira-org": "hq" } : {}; } catch { return {}; } };
+let HQ = "", PLATFORM = null;
 /* ── Idioma ES/EN: se detecta, se puede cambiar y se recuerda. El español es el texto original. ── */
 let LANG = "es";
 try { const q = new URLSearchParams(location.search).get("lang"); if (q === "es" || q === "en") localStorage.setItem("aira_lang", q);
@@ -180,6 +184,10 @@ try { const q = new URLSearchParams(location.search).get("lang"); if (q === "es"
 const LOCALE = () => (LANG === "en" ? "en-US" : "es-AR");
 const EN = Object.fromEntries(`Nuevo|New
 AIRA|AIRA
+Plataforma|Platform
+Redes sociales|Social media
+Gestionado en Metricool|Managed in Metricool
+Abrir Metricool|Open Metricool
 Seguimiento|Follow-up
 Automatizaciones|Automations
 Informes|Reports
@@ -510,7 +518,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2026-12-27.3"; // subir en cada publicación
+const VERSION = "2026-12-27.4"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   if (TRIAL) return false;
   try {
@@ -553,9 +561,10 @@ async function api(path, method = "GET", body) {
   if (TRIAL) return AiraTrial.api(path, method, body, MSGS.filter((x) => !(x.role === "user" && x.content === body?.text)));
   const { data } = await sb.auth.getSession();
   if (!data.session) return location.replace("../");
-  const r = await fetch(`${URL_}/functions/v1/aira-pro${path}`, { method, headers: { apikey: KEY, Authorization: `Bearer ${data.session.access_token}`, "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
+  const r = await fetch(`${URL_}/functions/v1/aira-pro${path}`, { method, headers: { apikey: KEY, Authorization: `Bearer ${data.session.access_token}`, "Content-Type": "application/json", ...ORG() }, body: body && JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
   if (r.status === 401) return location.replace("../");
+  if (r.status === 403 && ORG()["x-aira-org"] && j.error === "no_access") { localStorage.removeItem("aira_org"); location.reload(); }
   if (!r.ok) throw new Error(ERR[j.error] ?? "No se pudo completar. Probá de nuevo.");
   return j;
 }
@@ -598,6 +607,7 @@ const status = (t) => { if (TRIAL && LEGAL && !t) return ($("hint").innerHTML = 
 /** Consumo del mes: una línea y una barra; avisa una vez al llegar al 80 % y al 100 %. */
 function meter(u) {
   if (!u) return;
+  if (u.internal) return ($("usage").hidden = true);
   const en = LANG === "en", box = $("usage"), pct = Math.min(100, Math.round(100 * Math.max(u.actions / u.actions_limit, u.clients / u.clients_limit, u.cost_usd / u.cost_limit_usd)));
   box.hidden = false; box.querySelector("progress").value = pct;
   box.querySelector("span").textContent = en ? `${u.actions}/${u.actions_limit} actions · ${u.clients}/${u.clients_limit} clients` : `${u.actions}/${u.actions_limit} acciones · ${u.clients}/${u.clients_limit} clientes`;
@@ -787,6 +797,9 @@ function messageRow(m, group) {
     urgent ? "Urgente" : m.human && m.status !== "aprobado" ? "Con vos" : { nuevo: "Nuevo", borrador: "Borrador", aprobado: "Aprobado" }[m.status], urgent ? "urgent" : "", content, group);
 }
 const VIEWS = {
+  platform: () => { const p = PLATFORM ?? { orgs: [], totals: { orgs: 0, paying: 0, mrr_usd: 0 } };
+    return card("Plataforma", "", [el("div", "muted", `${p.totals.orgs} organizaciones · ${p.totals.paying} de pago · USD ${p.totals.mrr_usd} por mes`),
+      ...p.orgs.map((o) => el("div", "line", el("span", "", o.business || o.email), el("span", "sp"), el("span", "muted", [o.plan, `${o.clients} clientes`, `${o.actions} acciones`, ...(o.connections.length ? [`${o.connections.length} conexiones`] : [])].join(" · "))))], ""); },
   automations: () => card("Automatizaciones", "", [["cal", "Recordatorios de turnos"], ["yes", "Confirmaciones"], ["tasks", "Lista de espera"], ["redo", "Ofertas de turnos liberados"]].map(([ic, t]) =>
     el("div", "line", svg(ic), el("span", "", t), el("span", "sp"), el("span", "muted", "Preparo, vos aprobás"))), ""),
   reports: () => { const out = card("Informes", "", [summary() ?? el("div", "muted", "Sin novedades."), el("div", "send", btn("pill", "Exportar", exportSheet))], ""); return out; },
@@ -849,7 +862,8 @@ const ABOUT = { whatsapp: "Con la clave 360dialog de tu negocio.", instagram: "R
 function appTile([id, name, , state]) {
   const on = S.connections.includes(id), ready = id === "excel" || !!S.channels_ready[id];
   const acts = [], again = async () => { await refresh(); rerender(); };
-  if (id === "excel") acts.push(btn("pill", "Importar", () => $("sheet").click()), btn("pill", "Exportar", exportSheet));
+  if (id === "metricool" || id === "tiktok") acts.push(btn("pill", "Abrir Metricool", () => open("https://app.metricool.com", "_blank", "noopener")));
+  else if (id === "excel") acts.push(btn("pill", "Importar", () => $("sheet").click()), btn("pill", "Exportar", exportSheet));
   else if (on) {
     if (id === "google_sheets") acts.push(btn("pill", "Sincronizar", sheetDialog));
     acts.push(btn("pill", "Desconectar", async () => { await api("/disconnect", "POST", { provider: id }); await again(); toast(`${name} desconectado.`); }));
@@ -862,7 +876,7 @@ function appTile([id, name, , state]) {
 }
 function catalog() {
   const search = el("input"); search.type = "search"; search.placeholder = "Buscar aplicación"; search.setAttribute("aria-label", "Buscar aplicación");
-  const groups = ["Comunicación", "Agenda", "CRM", "Documentos"].map((c) => el("section", "", el("h2", "", c), el("div", "grid", ...APPS.filter((a) => a[2] === c).map(appTile))));
+  const groups = [...new Set(APPS.map((x) => x[2]))].map((c) => el("section", "", el("h2", "", c), el("div", "grid", ...APPS.filter((a) => a[2] === c).map(appTile))));
   search.oninput = () => groups.forEach((g) => { const tiles = [...g.querySelectorAll(".app")]; tiles.forEach((t) => (t.hidden = !t.dataset.q.includes(search.value.trim().toLowerCase()))); g.hidden = tiles.every((t) => t.hidden); });
   return card("Conexiones", `${S.connections.length} conectado${S.connections.length === 1 ? "" : "s"}`, [search, ...groups], "");
 }
@@ -1003,9 +1017,9 @@ function firstSteps() {
   if (!S.connections.includes("whatsapp")) out.push(btn("pill", "Conectar WhatsApp", whatsappDialog));
   return out;
 }
-const ITEMS = { aira: ["wave", "AIRA"], automations: ["redo", "Automatizaciones", "automations"], reports: ["doc", "Informes", "reports"], new: ["edit", "Nuevo"], inbox: ["inbox", "Mensajes", "messages"], agenda: ["cal", "Agenda", "agenda"], clients: ["user", "Clientes", "patients"], connectors: ["grid", "Conexiones", "connectors"],
+const ITEMS = { platform: ["sales", "Plataforma", "platform"], aira: ["wave", "AIRA"], automations: ["redo", "Automatizaciones", "automations"], reports: ["doc", "Informes", "reports"], new: ["edit", "Nuevo"], inbox: ["inbox", "Mensajes", "messages"], agenda: ["cal", "Agenda", "agenda"], clients: ["user", "Clientes", "patients"], connectors: ["grid", "Conexiones", "connectors"],
   sales: ["bars", "Ventas", "sales"], services: ["doc", "Servicios", "services"], tasks: ["tasks", "Seguimiento", "tasks"], documents: ["doc", "Documentos", "documents"], settings: ["gear", "Configuración"] };
-const defaultSide = () => ["aira", "agenda", "clients", "inbox", "sales", "tasks", "automations", "reports", "connectors", "settings"];
+const defaultSide = () => ["aira", "agenda", "clients", "inbox", "sales", "tasks", "automations", "reports", "connectors", ...(HQ === "owner" ? ["platform"] : []), "settings"];
 const SUMMARY_NAMES = { today: "Turnos de hoy", opportunities: "Oportunidades", attention: "Requieren tu atención", value: "Valor de reservas" };
 function customize() {
   const visible = S.prefs.side ?? defaultSide(), sum = S.prefs.summary ?? Object.keys(SUMMARY_NAMES);
@@ -1124,7 +1138,7 @@ function drawer(id, open) {
 }
 async function view(name) {
   if (narrow()) drawer("nav", false);
-  await refresh(); EXTRA.length = 0; EXTRA.push(name); rerender();
+  await refresh(); if (name === "platform") PLATFORM = await api("/app/platform"); EXTRA.length = 0; EXTRA.push(name); rerender();
   $("log").scrollTop = 0;
 }
 async function openConv(id) {
@@ -1346,6 +1360,8 @@ function trialChrome() {
       const me = await api("/me");
       if (!me.active) return location.replace("../");
       DEMO = me.env === "sandbox";
+      HQ = me.hq ?? "";
+      if (HQ) APPS.unshift(["metricool", "Metricool", "Redes sociales", "Gestionado en Metricool"], ["tiktok", "TikTok @airaadaptive", "Redes sociales", "Gestionado en Metricool"]);
     }
     if (!narrow()) { drawer("nav", true); try { $("nav").classList.toggle("mini", localStorage.getItem("aira_nav") === "mini"); } catch {} }
     await refresh(); navigation();
