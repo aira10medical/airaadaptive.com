@@ -18,6 +18,7 @@ form{display:flex;gap:8px}input{flex:1;font:inherit;font-size:16px;color:var(--f
 button,.btn{font:inherit;font-weight:700;border-radius:10px;border:1px solid var(--accent);background:var(--accent);color:var(--bg);padding:11px 18px;cursor:pointer;text-decoration:none;display:inline-block}
 #menu{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;list-style:none;padding:0}#menu li{border:1px solid var(--line);border-radius:20px;padding:6px 14px}
 [hidden]{display:none!important}
+.big{font-size:18px;padding:14px 30px}.orb.on{animation-duration:1.4s;box-shadow:0 0 90px #8fb0ffaa}
 </style>
 <script>
 (function(){var q=new URLSearchParams(location.search).get('lang'),s;try{if(q==='es'||q==='en')localStorage.setItem('aira_lang',q);s=localStorage.getItem('aira_lang')}catch(e){}var p=q||s||(navigator.language||'en').slice(0,2),h=document.documentElement;h.lang=p==='es'?'es':'en';h.setAttribute('data-lang',h.lang)})();
@@ -29,18 +30,57 @@ function lang(){var h=document.documentElement,n=h.getAttribute('data-lang')==='
 <main>
 <div class="orb" aria-hidden="true"></div>
 <p id="say" aria-live="polite"></p>
+<p><button type="button" id="talk" class="big"><span lang="en">🎙 Talk with AIRA</span><span lang="es">🎙 Hablar con AIRA</span></button></p>
+<p class="muted" id="vstate" aria-live="polite"><span lang="en">Real voice conversation, up to 90 seconds. Or type below.</span><span lang="es">Conversación real por voz, hasta 90 segundos. O escribí abajo.</span></p>
 <form id="f"><input id="t" maxlength="300" autocomplete="off" aria-label="Respuesta / Answer"><button type="submit"><span lang="en">Send</span><span lang="es">Enviar</span></button></form>
 <div id="result" hidden>
 <p class="muted"><span lang="en">This is how AIRA would organize your menu:</span><span lang="es">Así organizaría AIRA tu menú:</span></p>
 <ul id="menu"></ul>
 <p><a class="btn" href="../pro/?plan=basic"><span lang="en">Create my account</span><span lang="es">Crear mi cuenta</span></a> <a href="./"><span lang="en">Start over</span><span lang="es">Empezar de nuevo</span></a></p>
 </div>
-<p class="muted"><span lang="en">Free text trial of how AIRA adapts to your business: no account, nothing is saved. The full assistant, with voice, calendar and clients, needs a plan.</span><span lang="es">Prueba gratuita por texto de cómo AIRA se adapta a tu negocio: sin cuenta y sin guardar nada. El asistente completo, con voz, agenda y clientes, requiere un plan.</span></p>
+<p class="muted"><span lang="en">Free trial by voice or text: no account. AIRA does not store your audio or answers; voice is processed by OpenAI to reply to you. Do not share sensitive data. Calendar, clients and actions on your business need a plan.</span><span lang="es">Prueba gratuita por voz o texto: sin cuenta. AIRA no guarda tu audio ni tus respuestas; la voz la procesa OpenAI para contestarte. No compartas datos sensibles. La agenda, los clientes y las acciones sobre tu negocio requieren un plan.</span></p>
 </main>
 <script src="../assets/medicion.js" defer></script>
 <script>
 var es = document.documentElement.getAttribute("data-lang") === "es", state = {}, $ = function (i) { return document.getElementById(i) };
 $("say").textContent = es ? "Hola, soy AIRA. ¿Cómo te llamás?" : "Hi, I'm AIRA. What's your name?";
+var V = null;
+var BRIEF = (es ? "Hablá en español rioplatense, con voz femenina cálida y una sonrisa que se oye. " : "Speak English, with a warm female voice and an audible smile. ") +
+  "You are AIRA, the assistant of AIRA Adaptive, in a free 90-second voice demo on the website. Have a real, natural conversation. Your first turn is only a short greeting that asks their name (under 20 words). Then ask what their business does, then explain concretely how AIRA could help that kind of business with client messages, bookings, client records and follow-up, always with the owner's approval. One or two short sentences per turn. In this demo you cannot see calendars or clients, save anything or take actions; say so if asked. Never invent integrations, results or prices. Plans are listed on airaadaptive.com; Basic and Pro cannot be bought yet. No medical, legal or financial advice.";
+function endVoice(msg) {
+  var v = V; if (!v) return; V = null; clearInterval(v.timer); v.mic.getTracks().forEach(function (t) { t.stop() }); v.pc.close();
+  document.querySelector(".orb").classList.remove("on"); $("talk").textContent = es ? "🎙 Hablar de nuevo" : "🎙 Talk again";
+  $("vstate").textContent = msg || (es ? "Conversación terminada." : "Conversation ended.");
+}
+var NO = { demo_visitor_limit: ["You've used today's free conversations. You can keep typing below.", "Ya usaste las conversaciones gratuitas de hoy. Podés seguir escribiendo abajo."],
+  demo_day_limit: ["Today's free voice demos are used up. You can keep typing below.", "Las demos de voz de hoy se agotaron. Podés seguir escribiendo abajo."] };
+async function startVoice() {
+  var v = V = { pc: new RTCPeerConnection(), mic: null };
+  $("vstate").textContent = es ? "Conectando…" : "Connecting…";
+  try {
+    v.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    var audio = new Audio(); audio.autoplay = true; v.pc.ontrack = function (e) { audio.srcObject = e.streams[0] };
+    v.pc.addTrack(v.mic.getAudioTracks()[0], v.mic);
+    var ch = v.pc.createDataChannel("oai-events");
+    ch.onopen = function () {
+      ch.send(JSON.stringify({ type: "session.update", session: { type: "realtime", instructions: BRIEF, max_output_tokens: 600, audio: { input: { turn_detection: { type: "semantic_vad", create_response: true, interrupt_response: true } } } } }));
+      ch.send(JSON.stringify({ type: "response.create" }));
+    };
+    ch.onmessage = function (e) { var ev = JSON.parse(e.data); if (ev.type === "response.output_audio_transcript.done") $("say").textContent = ev.transcript };
+    ch.onclose = function () { if (V === v) endVoice() };
+    await v.pc.setLocalDescription(await v.pc.createOffer());
+    var r = await fetch("https://xdofwnncvhgdcsxlslci.supabase.co/functions/v1/aira-pro/demo/voice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sdp: v.pc.localDescription.sdp }) });
+    var j = await r.json(); if (!r.ok) throw { code: j.error };
+    await v.pc.setRemoteDescription({ type: "answer", sdp: j.sdp });
+    var left = j.seconds; document.querySelector(".orb").classList.add("on"); $("talk").textContent = es ? "Terminar" : "End";
+    v.timer = setInterval(function () { if (--left <= 0) return endVoice(); $("vstate").textContent = (es ? "Te escucho · quedan " : "Listening · ") + left + (es ? " s" : " s left") }, 1000);
+  } catch (e) {
+    if (V !== v) return; V = null; if (v.mic) v.mic.getTracks().forEach(function (t) { t.stop() }); v.pc.close();
+    var t = NO[e.code]; $("vstate").textContent = t ? t[es ? 1 : 0] : e.name === "NotAllowedError" ? (es ? "Necesito permiso para usar el micrófono." : "I need permission to use the microphone.") : (es ? "No pude iniciar la voz. Podés escribir abajo." : "I couldn't start the voice. You can type below.");
+  }
+}
+$("talk").onclick = function () { if (V) endVoice(); else startVoice() };
+addEventListener("pagehide", function () { endVoice() });
 var NAMES = { new: ["New","Nuevo"], agenda: ["Calendar","Agenda"], inbox: ["Messages","Mensajes"], sales: ["Sales","Ventas"] }, EN = { Clientes: "Clients", Pacientes: "Patients", Servicios: "Services", Tratamientos: "Treatments", Productos: "Products" };
 $("f").onsubmit = function (e) {
   e.preventDefault();
