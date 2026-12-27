@@ -137,7 +137,7 @@ dialog.small .send:last-child{position:sticky;bottom:-18px;background:var(--pane
 <aside id="aside" class="shut" aria-label="Actividad de HYDRA"><div class="scroll"><h2>HYDRA · lo relevante</h2><div id="feed"></div></div></aside>
 <div id="shade"></div>
 <section id="hello" aria-label="Bienvenida a AIRA" hidden>
-  <button type="button" class="leave" id="leave">Salir</button>
+  <button type="button" class="leave" id="leave">Salir</button><button type="button" class="leave" id="helloLang" style="right:auto;left:14px">EN</button>
   <div class="mark"><img src="../../assets/icon.png" alt="">AIRA ADAPTIVE</div>
   <div id="orb" aria-hidden="true"></div>
   <h1 id="say" aria-live="polite">Hola, soy AIRA. ¿Hablamos?</h1>
@@ -614,7 +614,7 @@ async function startVoice(withMic) {
     const rt = { type: "realtime" };
     if (withMic === "alta") { // durante el alta no responde sola: transcribe y lee la pregunta del motor
       r.heard = hear;
-      rt.audio = { input: { transcription: { model: "gpt-4o-mini-transcribe" }, turn_detection: { type: "semantic_vad", create_response: false, interrupt_response: true } } };
+      rt.audio = { input: { transcription: { model: "gpt-transcribe" }, turn_detection: { type: "semantic_vad", create_response: false, interrupt_response: true } } };
     } else if (S && (S.config.onboarded || S.profile.industry !== "medicina")) rt.instructions = S.profile.voice; // consultorios previos: sin cambios
     if (rt.audio || rt.instructions) emit(r, { type: "session.update", session: rt });
   } catch (e) { r.mic?.getTracks().forEach((t) => t.stop()); r.pc?.close(); status(); throw e; }
@@ -1125,6 +1125,7 @@ $("talk").onclick = async () => {
   finally { $("talk").disabled = false; }
 };
 $("leave").onclick = () => $("out").click();
+$("helloLang").textContent = $("langBtn").textContent; $("helloLang").onclick = () => $("langBtn").click();
 
 /* ── Paneles ── */
 $("biz").onclick = () => settings();
