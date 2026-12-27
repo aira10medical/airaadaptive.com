@@ -21,17 +21,18 @@ button.ghost{background:none;color:var(--accent)} button:disabled{opacity:.5}
 <body>
 <main>
 <p style="text-align:right;margin:0"><button id="langBtn" type="button" class="ghost" style="padding:4px 12px"></button></p>
-<h1>AIRA ADAPTIVE PRO</h1>
-<p><strong>USD 299 por mes.</strong> Suscripción con renovación automática; podés cancelarla vos mismo cuando quieras.</p>
+<h1>AIRA ADAPTIVE</h1>
+<p>Elegí tu capacidad. Suscripción mensual con renovación automática; podés cancelarla vos mismo cuando quieras.</p>
+<fieldset id="plans" style="border:0;padding:0;margin:0"></fieldset>
 <form id="auth">
   <h2>Tu cuenta profesional</h2>
   <p><button id="google" type="button">Continuar con Google</button></p>
-  <p class="muted">Al continuar declarás que sos responsable o personal autorizado de un negocio de medicina, estética, spa, bienestar o belleza, y aceptás los <a href="../terms/">Términos</a>, la <a href="../privacy/">Privacidad</a> y las <a href="terms/">condiciones de AIRA Pro</a>.</p>
+  <p class="muted">Al continuar declarás que sos responsable o personal autorizado de un negocio o actividad profesional, y aceptás los <a href="../terms/">Términos</a>, la <a href="../privacy/">Privacidad</a> y las <a href="terms/">condiciones de AIRA Pro</a>.</p>
   <p class="muted">O con tu email:</p>
   <label>Nombre y apellido (solo para crear la cuenta)<input id="name" autocomplete="name"></label>
   <label>Email<input id="email" type="email" required autocomplete="email"></label>
   <label>Contraseña (10 caracteres o más)<input id="pass" type="password" required minlength="10" autocomplete="current-password"></label>
-  <label><input id="decl" type="checkbox">Soy responsable o personal autorizado de un negocio de medicina, estética, spa, bienestar o belleza, cuento con las habilitaciones que exija mi actividad y acepto los <a href="../terms/">Términos</a> y la <a href="../privacy/">Privacidad</a>, y las <a href="terms/">condiciones de AIRA Pro</a>.</label>
+  <label><input id="decl" type="checkbox">Soy responsable o personal autorizado de un negocio o actividad profesional, cuento con las habilitaciones que exija mi actividad y acepto los <a href="../terms/">Términos</a> y la <a href="../privacy/">Privacidad</a>, y las <a href="terms/">condiciones de AIRA Pro</a>.</label>
   <p><button type="submit" value="signup">Crear cuenta</button> <button type="submit" value="login" class="ghost" formnovalidate>Ya tengo cuenta</button></p>
   <p><button id="forgot" type="button" class="ghost">Olvidé mi contraseña</button></p>
 </form>
@@ -49,7 +50,7 @@ button.ghost{background:none;color:var(--accent)} button:disabled{opacity:.5}
   <li>Outlook y Messenger.</li>
   <li>Envíos automáticos: nada sale sin tu aprobación.</li>
 </ul>
-<p class="muted">Cupo mensual de IA: los borradores se pausan al llegar a 300 usos y la conversación a 1.000. Detalle en las <a href="terms/">condiciones</a>.</p>
+<p class="muted">Cada plan tiene un cupo mensual de acciones y clientes activos; la voz consume 3 acciones por minuto. Tu historial sigue disponible al agotarlo. Detalle en las <a href="terms/">condiciones</a>.</p>
 <p id="mode" class="muted"></p>
 <p id="msg" role="status"></p>
 
@@ -66,19 +67,21 @@ button.ghost{background:none;color:var(--accent)} button:disabled{opacity:.5}
   <p id="state"></p>
   <p id="verify" hidden>Para contratar necesitás confirmar tu email. <button id="vsend" type="button" class="ghost">Enviarme el enlace</button></p>
   <div id="buy">
-    <label><input id="renew" type="checkbox">Autorizo el cargo de USD 299 por mes, con renovación automática hasta que cancele.</label>
+    <label><input id="renew" type="checkbox"><span id="renewText"></span></label>
     <div id="paypal"></div>
+    <p id="soon" class="muted" hidden>Este plan estará disponible muy pronto. Todavía no se cobra nada.</p>
   </div>
   <div id="done" hidden>
-    <h2>Te damos la bienvenida a Pro</h2>
+    <h2>Te damos la bienvenida</h2>
     <ol><li>Completá los datos de tu negocio.</li><li>Cargá tus procedimientos y valores.</li><li>Conectá tus canales desde la aplicación.</li></ol>
     <p><a href="app/">Abrir AIRA</a></p>
   </div>
+  <p><button id="upgrade" type="button" hidden></button></p>
   <p><button id="cancel" type="button" class="ghost">Cancelar suscripción</button></p>
 
   <form id="cfg">
     <h2>Tu negocio</h2>
-    <label>Rubro<select name="industry" style="font:inherit;width:100%;padding:10px"><option value="medicina">Medicina</option><option value="estetica">Medicina estética</option><option value="spa">Spa</option><option value="bienestar">Bienestar</option><option value="belleza">Belleza</option></select></label>
+    <label>Rubro<select name="industry" style="font:inherit;width:100%;padding:10px"><option value="">Sin definir</option><option value="spa">Spa</option><option value="estetica">Estética</option><option value="belleza">Belleza</option><option value="peluqueria">Peluquería</option><option value="comercio">Comercio</option><option value="profesionales">Servicios profesionales</option><option value="medicina">Medicina</option><option value="odontologia">Odontología</option><option value="otro">Otro</option></select></label>
     <label>Nombre del negocio<input name="practice_name" maxlength="120" required></label>
     <label>Profesional o responsable<input name="professional" maxlength="120"></label>
     <label>Ciudad<input name="city" maxlength="80"></label>
@@ -115,11 +118,8 @@ const sb = supabase.createClient(URL_, KEY), $ = (id) => document.getElementById
 let LANG = "es";
 try { const q = new URLSearchParams(location.search).get("lang"); if (q === "es" || q === "en") localStorage.setItem("aira_lang", q);
   LANG = localStorage.getItem("aira_lang") || ((navigator.language || "es").slice(0, 2) === "es" ? "es" : "en"); } catch {}
-const EN = Object.fromEntries(`USD 299 por mes.|USD 299 per month.
-Suscripción con renovación automática; podés cancelarla vos mismo cuando quieras.|Subscription with automatic renewal; you can cancel it yourself whenever you like.
-Tu cuenta profesional|Your professional account
+const EN = Object.fromEntries(`Tu cuenta profesional|Your professional account
 Continuar con Google|Continue with Google
-Al continuar declarás que sos responsable o personal autorizado de un negocio de medicina, estética, spa, bienestar o belleza, y aceptás los|By continuing you declare that you own or are authorized staff of a medical, aesthetics, spa, wellness or beauty business, and you accept the
 Términos|Terms
 , la|, the
 Privacidad|Privacy Policy
@@ -128,7 +128,6 @@ condiciones de AIRA Pro|AIRA Pro conditions
 O con tu email:|Or with your email:
 Nombre y apellido (solo para crear la cuenta)|Full name (only to create the account)
 Contraseña (10 caracteres o más)|Password (10 characters or more)
-Soy responsable o personal autorizado de un negocio de medicina, estética, spa, bienestar o belleza, cuento con las habilitaciones que exija mi actividad y acepto los|I own or am authorized staff of a medical, aesthetics, spa, wellness or beauty business, I hold the licences my activity requires and I accept the
 y la|and the
 , y las|, and the
 Crear cuenta|Create account
@@ -146,15 +145,12 @@ Qué todavía no incluye|Not included yet
 Próximamente: WhatsApp Business e Instagram (pendientes de aprobación de Meta).|Coming soon: WhatsApp Business and Instagram (pending Meta approval).
 Outlook y Messenger.|Outlook and Messenger.
 Envíos automáticos: nada sale sin tu aprobación.|Automatic sending: nothing goes out without your approval.
-Cupo mensual de IA: los borradores se pausan al llegar a 300 usos y la conversación a 1.000. Detalle en las|Monthly AI allowance: drafts pause at 300 uses and conversation at 1,000. Details in the
 condiciones|conditions
 Elegí una contraseña nueva|Choose a new password
 Guardar contraseña|Save password
 Suscripción|Subscription
 Para contratar necesitás confirmar tu email.|To subscribe you need to confirm your email.
 Enviarme el enlace|Send me the link
-Autorizo el cargo de USD 299 por mes, con renovación automática hasta que cancele.|I authorize a charge of USD 299 per month, renewing automatically until I cancel.
-Te damos la bienvenida a Pro|Welcome to Pro
 Completá los datos de tu negocio.|Fill in your business details.
 Cargá tus procedimientos y valores.|Add your procedures and prices.
 Conectá tus canales desde la aplicación.|Connect your channels from the app.
@@ -182,10 +178,7 @@ Agregar procedimiento|Add procedure
 Guardar|Save
 Salir|Sign out
 Modo de prueba: no se realizan cobros reales.|Test mode: no real charges are made.
-Pro inactivo.|Pro inactive.
 Acceso de fundador activo. Sin cargos.|Founder access active. No charges.
-Prueba sin cargo activa. Podés contratar Pro cuando quieras.|Free trial active. You can subscribe to Pro any time.
-Tu prueba sin cargo terminó. Contratá Pro para seguir.|Your free trial has ended. Subscribe to Pro to continue.
 Suscripción suspendida por un problema de pago.|Subscription suspended due to a payment problem.
 La contratación todavía no está habilitada.|Subscribing is not enabled yet.
 Los pagos todavía no están habilitados.|Payments are not enabled yet.
@@ -198,7 +191,6 @@ Marcá la autorización de cargo mensual.|Tick the monthly charge authorization.
 No hay una suscripción activa.|There is no active subscription.
 No se pudo completar. Probá de nuevo.|Could not complete. Try again.
 Recibimos tu aprobación. Estamos confirmando el pago…|We received your approval. Confirming the payment…
-Pago confirmado. Pro está activo.|Payment confirmed. Pro is active.
 El pago todavía no está confirmado. Se activará solo cuando PayPal lo confirme.|The payment is not confirmed yet. It will activate only when PayPal confirms it.
 Pago cancelado. No se realizó ningún cobro.|Payment cancelled. Nothing was charged.
 PayPal no pudo completar la operación.|PayPal could not complete the operation.
@@ -219,11 +211,30 @@ No se pudo guardar. Usá una contraseña distinta de 10 caracteres o más.|Could
 Contraseña guardada.|Password saved.
 El enlace venció o ya se usó. Pedí uno nuevo.|The link expired or was already used. Request a new one.
 Canal conectado.|Channel connected.
-¿Cancelar la renovación mensual?|Cancel the monthly renewal?`.split("\n").map((l) => l.split("|")));
+¿Cancelar la renovación mensual?|Cancel the monthly renewal?
+Elegí tu capacidad. Suscripción mensual con renovación automática; podés cancelarla vos mismo cuando quieras.|Choose your capacity. Monthly subscription with automatic renewal; you can cancel it yourself whenever you like.
+Al continuar declarás que sos responsable o personal autorizado de un negocio o actividad profesional, y aceptás los|By continuing you declare that you own or are authorized staff of a business or professional practice, and you accept the
+Soy responsable o personal autorizado de un negocio o actividad profesional, cuento con las habilitaciones que exija mi actividad y acepto los|I own or am authorized staff of a business or professional practice, I hold the licences my activity requires and I accept the
+Cada plan tiene un cupo mensual de acciones y clientes activos; la voz consume 3 acciones por minuto. Tu historial sigue disponible al agotarlo. Detalle en las|Each plan has a monthly allowance of actions and active clients; voice uses 3 actions per minute. Your history stays available when it runs out. Details in the
+Este plan estará disponible muy pronto. Todavía no se cobra nada.|This plan will be available very soon. Nothing is charged yet.
+Ese plan estará disponible muy pronto.|That plan will be available very soon.
+Disponible con un plan activo.|Available with an active plan.
+Te damos la bienvenida|Welcome
+Sin plan activo.|No active plan.
+Prueba sin cargo activa. Podés contratar un plan cuando quieras.|Free trial active. You can subscribe to a plan any time.
+Tu prueba sin cargo terminó. Elegí un plan para seguir.|Your free trial has ended. Choose a plan to continue.
+Pago confirmado. Tu plan está activo.|Payment confirmed. Your plan is active.
+Sin definir|Not set
+Estética|Aesthetics
+Peluquería|Hair salon
+Comercio|Retail
+Servicios profesionales|Professional services
+Odontología|Dentistry
+Otro|Other`.split("\n").map((l) => l.split("|")));
 function tr(t) {
   if (LANG !== "en" || !t) return t;
   const s = t.trim().replace(/\s+/g, " "); let out = Object.hasOwn(EN, s) ? EN[s] : null, m;
-  if (out === null && (m = s.match(/^Pro activo\. (Cancelado: acceso hasta el|Próxima renovación:) (.+)\.$/))) out = `Pro active. ${m[1].startsWith("Cancelado") ? "Cancelled: access until" : "Next renewal:"} ${m[2]}.`;
+  if (out === null && (m = s.match(/^Plan activo\. (Cancelado: acceso hasta el|Próxima renovación:) (.+)\.$/))) out = `Plan active. ${m[1].startsWith("Cancelado") ? "Cancelled: access until" : "Next renewal:"} ${m[2]}.`;
   if (out === null && (m = s.match(/^(.+?) (La contratación todavía no está habilitada\.)$/))) out = `${tr(m[1])} ${EN[m[2]]}`;
   return out === null ? t : `${/^\s/.test(t) ? " " : ""}${out}${/\s$/.test(t) ? " " : ""}`;
 }
@@ -243,7 +254,7 @@ document.getElementById("langBtn").onclick = () => { try { localStorage.setItem(
 const say = (t) => { $("msg").textContent = t; };
 const ERR = { payments_not_configured: "Los pagos todavía no están habilitados.", already_subscribed: "Ya tenés una suscripción.",
   invalid_session: "Volvé a iniciar sesión.", email_not_verified: "Primero confirmá tu email.", wait_before_resend: "Esperá dos minutos antes de pedir otro enlace.",
-  mail_failed: "No se pudo enviar el email.", pro_required: "Disponible con Pro activo.", ai_not_configured: "HYDRA todavía no está habilitado.",
+  mail_failed: "No se pudo enviar el email.", pro_required: "Disponible con un plan activo.", plan_not_available: "Ese plan estará disponible muy pronto.", ai_not_configured: "HYDRA todavía no está habilitado.",
   connector_not_configured: "Ese canal todavía no está habilitado.", account_in_use: "Esa cuenta ya está conectada a otro consultorio.", channel_failed: "El canal no respondió. Volvé a conectarlo si persiste.", invalid_reply: "Revisá el texto (Instagram admite 1000 caracteres).", not_connected: "Canal no conectado.", configure_practice_first: "Guardá primero los datos del consultorio.", monthly_limit: "Alcanzaste el límite mensual de borradores.", consent_required: "Marcá la autorización de cargo mensual.", no_active_subscription: "No hay una suscripción activa." };
 
 async function api(path, method = "GET", body) {
@@ -261,6 +272,24 @@ function addProc(p = {}) {
   }
   $("procs").append(d);
 }
+/* ── Planes: mismas funciones, distinta capacidad. ── */
+let PLANS = [], PLAN = new URLSearchParams(location.search).get("plan") || "", ME = null;
+try { PLAN ||= localStorage.getItem("aira_plan") || "pro"; localStorage.setItem("aira_plan", PLAN); } catch {}
+const money = (p) => `USD ${LANG === "en" ? p.price : p.price.replace(".", ",")}`;
+const chosen = () => PLANS.find((p) => p.tier === PLAN) ?? PLANS[0];
+function paintPlans() {
+  const en = LANG === "en";
+  $("plans").replaceChildren(...PLANS.map((p) => {
+    const l = el("label"), i = document.createElement("input"); i.type = "radio"; i.name = "plan"; i.value = p.tier; i.checked = p === chosen();
+    i.onchange = () => { PLAN = p.tier; try { localStorage.setItem("aira_plan", PLAN); } catch {} $("renew").checked = false; paintPlans(); if (ME) paint(ME); };
+    l.append(i, el("strong", `${p.name} · ${money(p)} ${en ? "per month" : "por mes"}`), el("span", ` — ${p.clients} ${en ? "active clients" : "clientes activos"}, ${p.actions} ${en ? "actions" : "acciones"}${p.available ? "" : en ? " (very soon)" : " (muy pronto)"}`, "muted"));
+    return l;
+  }));
+  const p = chosen(); if (!p) return;
+  $("renewText").textContent = en ? `I authorize a charge of ${money(p)} per month for ${p.name}, renewing automatically until I cancel.` : `Autorizo el cargo de ${money(p)} por mes por ${p.name}, con renovación automática hasta que cancele.`;
+  $("soon").hidden = p.available; $("paypal").hidden = !p.available;
+}
+fetch(`${URL_}/functions/v1/aira-pro/plans`).then((r) => r.json()).then((j) => { PLANS = j.plans ?? []; paintPlans(); }).catch(() => {});
 let buttons = false;
 function paypalButton(m) {
   if (buttons || !m.payments_ready || !m.paypal_client_id) return;
@@ -273,7 +302,7 @@ function paypalButton(m) {
     createSubscription: async () => {
       say("");
       window.airaEvent?.("begin_checkout");
-      try { return (await api("/subscribe", "POST", { accept_renewal: $("renew").checked })).subscription_id; }
+      try { return (await api("/subscribe", "POST", { accept_renewal: $("renew").checked, plan: chosen().tier })).subscription_id; }
       catch (e) { say(e.message); throw e; }
     },
     onApprove: run(async () => {
@@ -282,7 +311,7 @@ function paypalButton(m) {
       // La activación la decide el servidor consultando a PayPal, no el navegador.
       for (let i = 0; i < 6; i++) {
         const m = await api("/me"); paint(m);
-        if (m.active && !m.subscription?.courtesy) return say("Pago confirmado. Pro está activo.");
+        if (m.active && !m.subscription?.courtesy) return say("Pago confirmado. Tu plan está activo.");
         await new Promise((r) => setTimeout(r, 3000));
       }
       say("El pago todavía no está confirmado. Se activará solo cuando PayPal lo confirme.");
@@ -321,10 +350,14 @@ function message(x) {
 function paint(m) {
   const s = m.subscription, free = !!s?.courtesy, open = s && !free && (s.status === "active" || s.status === "suspended");
   $("mode").textContent = m.env === "sandbox" ? "Modo de prueba: no se realizan cobros reales." : "";
-  $("state").textContent = m.active ? `Pro activo. ${s.status === "cancelled" ? "Cancelado: acceso hasta el" : "Próxima renovación:"} ${new Date(s.paid_through).toLocaleDateString(LANG === "en" ? "en-US" : "es")}.`
-    : s?.status === "suspended" ? "Suscripción suspendida por un problema de pago." : "Pro inactivo.";
+  $("state").textContent = m.active ? `Plan activo. ${s.status === "cancelled" ? "Cancelado: acceso hasta el" : "Próxima renovación:"} ${new Date(s.paid_through).toLocaleDateString(LANG === "en" ? "en-US" : "es")}.`
+    : s?.status === "suspended" ? "Suscripción suspendida por un problema de pago." : "Sin plan activo.";
   if (s?.founder) $("state").textContent = "Acceso de fundador activo. Sin cargos.";
-  if (free) $("state").textContent = m.active ? "Prueba sin cargo activa. Podés contratar Pro cuando quieras." : "Tu prueba sin cargo terminó. Contratá Pro para seguir.";
+  if (free) $("state").textContent = m.active ? "Prueba sin cargo activa. Podés contratar un plan cuando quieras." : "Tu prueba sin cargo terminó. Elegí un plan para seguir.";
+  ME = m; if (m.plans) { PLANS = m.plans; paintPlans(); }
+  const higher = open && !s.founder && chosen()?.available && Number(chosen().price) > Number(PLANS.find((p) => p.tier === s.tier)?.price);
+  $("upgrade").hidden = !higher;
+  if (higher) $("upgrade").textContent = LANG === "en" ? `Upgrade to ${chosen().name} (${money(chosen())} from the next renewal)` : `Pasar a ${chosen().name} (${money(chosen())} desde la próxima renovación)`;
   $("buy").hidden = open || (m.active && !free); $("cancel").hidden = !open || !!s?.founder; $("done").hidden = !m.active;
   if (!m.payments_ready) $("state").textContent += " La contratación todavía no está habilitada.";
   $("verify").hidden = m.email_verified || $("buy").hidden;
@@ -339,7 +372,8 @@ async function load() {
   try {
     const m = await api("/me"); paint(m);
     if (m.active && !location.search.includes("cuenta")) return location.replace("app/" + (location.search.includes("canal=conectado") ? "?canal=conectado" : ""));
-    for (const el of cfg.querySelectorAll("[name]")) el.value = m.config[el.name] || (el.name === "industry" ? "medicina" : "");
+    const known = { bienestar: "spa", empresa: "otro" };
+    for (const el of cfg.querySelectorAll("[name]")) el.value = el.name === "industry" ? known[m.config.industry] ?? m.config.industry ?? "" : m.config[el.name] || "";
     $("procs").replaceChildren(); (m.config.procedures?.length ? m.config.procedures : [{}]).forEach(addProc);
   } catch (e) { say(e.message); }
 }
@@ -350,7 +384,7 @@ $("auth").onsubmit = run(async (e) => {
   if (e.submitter?.value === "signup") {
     if (!$("decl").checked || !$("name").value.trim()) return say("Completá tu nombre y aceptá la declaración.");
     const { data, error } = await sb.auth.signUp({ email, password, options: { data: { full_name: $("name").value.trim(),
-      professional_declaration: "authorized_business_staff/2026-12-25", terms_accepted_at: new Date().toISOString() } } });
+      professional_declaration: "authorized_business_staff/2026-12-27", terms_accepted_at: new Date().toISOString() } } });
     if (error) return say(/already registered/i.test(error.message) ? "Ese email ya tiene cuenta: ingresá o recuperá la contraseña." : "No se pudo crear la cuenta. Revisá el email y la contraseña.");
     if (!data.session) return say("Revisá tu email para confirmar la cuenta y después ingresá.");
     await load();
@@ -362,6 +396,7 @@ $("auth").onsubmit = run(async (e) => {
   }
   await load();
 });
+$("upgrade").onclick = run(async () => { if (!confirm($("upgrade").textContent + "?")) return; location.assign((await api("/subscribe", "POST", { accept_renewal: true, plan: chosen().tier })).approve_url); });
 $("cancel").onclick = run(async () => { if (confirm(tr("¿Cancelar la renovación mensual?"))) { paint(await api("/cancel", "POST")); say("Suscripción cancelada."); } });
 $("vsend").onclick = run(async () => { await api("/verify-email", "POST"); say("Te enviamos el enlace. Revisá también el correo no deseado."); });
 $("load").onclick = run(async () => {

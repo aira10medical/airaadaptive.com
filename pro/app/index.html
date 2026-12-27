@@ -109,7 +109,7 @@ dialog.small .send:last-child{position:sticky;bottom:-18px;background:var(--pane
     <div id="views"></div>
     <div id="history"></div>
   </div>
-  <div class="foot"><div class="muted" id="mode"></div><button class="navbtn" id="biz" type="button" data-i="user">Mi negocio</button><button class="navbtn" id="out" type="button" data-i="out">Salir</button></div>
+  <div class="foot"><a id="usage" class="muted" href="../?cuenta" hidden style="display:block;text-decoration:none;margin-bottom:6px"><span></span><progress max="100" style="display:block;width:100%;height:4px"></progress></a><div class="muted" id="mode"></div><button class="navbtn" id="biz" type="button" data-i="user">Mi negocio</button><button class="navbtn" id="out" type="button" data-i="out">Salir</button></div>
 </nav>
 <main>
   <header>
@@ -474,7 +474,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2026-12-27.1"; // subir en cada publicación
+const VERSION = "2026-12-27.2"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   try {
     const h = await (await fetch(location.pathname, { cache: "reload" })).text(), v = h.match(/const VERSION = "([^"]+)"/)?.[1];
@@ -484,7 +484,7 @@ async function fresh() { // true si hay una versión nueva y se está recargando
 }
 addEventListener("visibilitychange", () => { if (!document.hidden && !RT && !BUSY && !$("text").value) fresh(); });
 let S = null, CONV = null, MSGS = [], BUSY = false, FILES = [], DICT = false, REC = null;
-const ERR = { pro_required: "Esta función requiere Pro activo.", monthly_limit: "Alcanzaste el límite mensual.", ai_failed: "No pude responder. Probá de nuevo.",
+const ERR = { pro_required: "Esta función requiere Pro activo.", monthly_limit: "Usaste las acciones de tu plan este mes. Tu información sigue disponible; podés ampliar el plan desde Mi cuenta.", client_limit: "Llegaste a los clientes activos de tu plan. Los que ya tenés siguen disponibles.", ai_failed: "No pude responder. Probá de nuevo.",
   channel_failed: "El canal no respondió.", connector_not_configured: "Ese canal todavía no está habilitado.", cannot_regenerate: "Esa respuesta hizo cambios: no se puede regenerar.",
   voice_failed: "La voz no está disponible ahora.", voice_pending_privacy: "La voz todavía no está habilitada para datos reales.",
   bad_attachment: "Adjunto no admitido: imagen, PDF o texto, hasta 4 MB en total.",
@@ -556,9 +556,20 @@ function rating(target) {
 let RT = null;
 const hint = () => (!S || S.profile?.health !== false ? "AIRA no envía nada sin tu aprobación. No reemplaza el juicio médico." : "AIRA no envía nada sin tu aprobación.");
 const status = (t) => ($("hint").textContent = t ?? hint());
+/** Consumo del mes: una línea y una barra; avisa una vez al llegar al 80 % y al 100 %. */
+function meter(u) {
+  if (!u) return;
+  const en = LANG === "en", box = $("usage"), pct = Math.min(100, Math.round(100 * Math.max(u.actions / u.actions_limit, u.clients / u.clients_limit, u.cost_usd / u.cost_limit_usd)));
+  box.hidden = false; box.querySelector("progress").value = pct;
+  box.querySelector("span").textContent = en ? `${u.actions}/${u.actions_limit} actions · ${u.clients}/${u.clients_limit} clients` : `${u.actions}/${u.actions_limit} acciones · ${u.clients}/${u.clients_limit} clientes`;
+  const key = "aira_usage_" + u.level;
+  if (u.level !== "ok" && !sessionStorage.getItem(key)) { sessionStorage.setItem(key, "1");
+    toast(u.level === "full" ? (en ? "You reached your plan's monthly capacity. Your history stays available." : "Llegaste a la capacidad mensual de tu plan. Tu historial sigue disponible.")
+      : (en ? "You have used over 80% of your plan this month." : "Usaste más del 80 % de tu plan este mes.")); }
+}
 function stopVoice(msg) {
   const r = RT; if (!r) return; RT = null;
-  clearTimeout(r.idle); clearTimeout(r.max);
+  clearTimeout(r.idle); clearTimeout(r.max); clearInterval(r.tick);
   r.mic?.getTracks().forEach((t) => t.stop()); r.pc.close(); r.audio.srcObject = null;
   $("voice").setAttribute("aria-pressed", false); status();
   api("/app/voice/usage", "POST", { id: r.id, seconds: (Date.now() - r.start) / 1000, ...r.usage }).catch(() => {});
@@ -620,6 +631,8 @@ async function startVoice(withMic) {
   } catch (e) { r.mic?.getTracks().forEach((t) => t.stop()); r.pc?.close(); status(); throw e; }
   RT = r; idle(r);
   r.max = setTimeout(() => RT === r && stopVoice("La sesión de voz llegó a 10 minutos."), 600000);
+  // El consumo se informa cada minuto: si la pestaña se cierra, ya quedó registrado.
+  r.tick = setInterval(() => RT === r && api("/app/voice/usage", "POST", { id: r.id, seconds: (Date.now() - r.start) / 1000, ...r.usage }).catch(() => {}), 60000);
   r.pc.onconnectionstatechange = () => RT === r && ["failed", "disconnected"].includes(r.pc.connectionState) && stopVoice("Se cortó la voz.");
   return r;
 }
@@ -1028,6 +1041,7 @@ function feed() {
 }
 async function refresh() {
   S = await api("/app/state");
+  meter(S.usage);
   loadMeta();
   $("who").textContent = S.config.practice_name ?? "";
   if (S.config.logo) { const i = el("img", "logo"); i.src = S.config.logo; i.alt = ""; $("who").prepend(i); }
