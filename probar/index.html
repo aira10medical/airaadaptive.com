@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Try AIRA free · AIRA Adaptive</title>
+<meta name="description" content="AIRA Adaptive: your autonomous business. An assistant you talk to, by voice or text, that adapts to your industry: clients, calendar, messages, sales and follow-up.">
+<link rel="icon" href="../assets/icon.png">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+:root,:root[data-theme]{--bg:#0b1526;--fg:#eef1f5;--muted:#a9b4c4;--accent:#d6dbe3;--line:#26344d;--note:#111f36}
+html:not([data-lang=es]) [lang=es],html[data-lang=es] [lang=en]{display:none}
+main{max-width:560px;text-align:center}
+.orb{width:96px;height:96px;margin:18px auto;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#9fb0cc 40%,#3a5078 75%,#14233f);box-shadow:0 0 60px #5573a855;animation:breath 4s ease-in-out infinite}
+@keyframes breath{50%{transform:scale(1.07)}}@media (prefers-reduced-motion:reduce){.orb{animation:none}}
+#say{font-size:22px;min-height:66px}
+form{display:flex;gap:8px}input{flex:1;font:inherit;font-size:16px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px 12px}
+button,.btn{font:inherit;font-weight:700;border-radius:10px;border:1px solid var(--accent);background:var(--accent);color:var(--bg);padding:11px 18px;cursor:pointer;text-decoration:none;display:inline-block}
+#menu{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;list-style:none;padding:0}#menu li{border:1px solid var(--line);border-radius:20px;padding:6px 14px}
+[hidden]{display:none!important}
+</style>
+<script>
+(function(){var q=new URLSearchParams(location.search).get('lang'),s;try{if(q==='es'||q==='en')localStorage.setItem('aira_lang',q);s=localStorage.getItem('aira_lang')}catch(e){}var p=q||s||(navigator.language||'en').slice(0,2),h=document.documentElement;h.lang=p==='es'?'es':'en';h.setAttribute('data-lang',h.lang)})();
+function lang(){var h=document.documentElement,n=h.getAttribute('data-lang')==='es'?'en':'es';h.setAttribute('data-lang',n);h.lang=n;try{localStorage.setItem('aira_lang',n)}catch(e){}}
+</script>
+</head>
+<body>
+<header><img src="../assets/icon.png" alt=""><a class="brand" href="../">AIRA Adaptive</a><button class="lang" type="button" onclick="lang();location.reload()" style="background:none;border:1px solid var(--line);color:var(--accent);border-radius:8px;padding:4px 12px"><span lang="en">ES</span><span lang="es">EN</span></button></header>
+<main>
+<div class="orb" aria-hidden="true"></div>
+<p id="say" aria-live="polite"></p>
+<form id="f"><input id="t" maxlength="300" autocomplete="off" aria-label="Respuesta / Answer"><button type="submit"><span lang="en">Send</span><span lang="es">Enviar</span></button></form>
+<div id="result" hidden>
+<p class="muted"><span lang="en">This is how AIRA would organize your menu:</span><span lang="es">Así organizaría AIRA tu menú:</span></p>
+<ul id="menu"></ul>
+<p><a class="btn" href="../pro/?plan=basic"><span lang="en">Create my account</span><span lang="es">Crear mi cuenta</span></a> <a href="./"><span lang="en">Start over</span><span lang="es">Empezar de nuevo</span></a></p>
+</div>
+<p class="muted"><span lang="en">Free text trial of how AIRA adapts to your business: no account, nothing is saved. The full assistant, with voice, calendar and clients, needs a plan.</span><span lang="es">Prueba gratuita por texto de cómo AIRA se adapta a tu negocio: sin cuenta y sin guardar nada. El asistente completo, con voz, agenda y clientes, requiere un plan.</span></p>
+</main>
+<script src="../assets/medicion.js" defer></script>
+<script>
+var es = document.documentElement.getAttribute("data-lang") === "es", state = {}, $ = function (i) { return document.getElementById(i) };
+$("say").textContent = es ? "Hola, soy AIRA. ¿Cómo te llamás?" : "Hi, I'm AIRA. What's your name?";
+var NAMES = { new: ["New","Nuevo"], agenda: ["Calendar","Agenda"], inbox: ["Messages","Mensajes"], sales: ["Sales","Ventas"] }, EN = { Clientes: "Clients", Pacientes: "Patients", Servicios: "Services", Tratamientos: "Treatments", Productos: "Products" };
+$("f").onsubmit = function (e) {
+  e.preventDefault();
+  var text = $("t").value.trim(); if (!text) return;
+  $("t").value = ""; $("t").disabled = true;
+  fetch("https://xdofwnncvhgdcsxlslci.supabase.co/functions/v1/aira-pro/demo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state: state, text: text, lang: es ? "es" : "en" }) })
+    .then(function (r) { if (!r.ok) throw 0; return r.json() })
+    .then(function (j) {
+      $("say").textContent = j.say; $("t").disabled = false;
+      if (!j.done) { state = j.state; $("t").focus(); return; }
+      $("f").hidden = true; $("result").hidden = false;
+      $("menu").replaceChildren.apply($("menu"), j.profile.side.map(function (k) {
+        var li = document.createElement("li"), label = k === "clients" ? j.profile.people : k === "services" ? j.profile.services : null;
+        li.textContent = label ? (es ? label : EN[label] || label) : (NAMES[k] || [k, k])[es ? 1 : 0]; return li;
+      }));
+    })
+    .catch(function () { $("t").disabled = false; $("t").value = text; $("say").textContent = es ? "No pude responder. Probá de nuevo." : "I couldn't answer. Please try again."; });
+};
+</script>
+</body>
+</html>
