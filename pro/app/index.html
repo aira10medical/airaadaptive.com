@@ -176,7 +176,7 @@ const TRIAL = new URLSearchParams(location.search).has("demo");
 // ?empresa=aira entra a la cuenta madre (el servidor exige la membresía); ?empresa=mia vuelve a la propia.
 { const e = new URLSearchParams(location.search).get("empresa"); if (e) try { e === "aira" ? localStorage.setItem("aira_org", "hq") : localStorage.removeItem("aira_org"); } catch {} }
 const ORG = () => { try { return localStorage.getItem("aira_org") === "hq" && !TRIAL ? { "x-aira-org": "hq" } : {}; } catch { return {}; } };
-let HQ = "", PLATFORM = null;
+let HQ = "", PLATFORM = null, CORP = "";
 /* ── Idioma ES/EN: se detecta, se puede cambiar y se recuerda. El español es el texto original. ── */
 let LANG = "es";
 try { const q = new URLSearchParams(location.search).get("lang"); if (q === "es" || q === "en") localStorage.setItem("aira_lang", q);
@@ -522,7 +522,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2026-12-27.5"; // subir en cada publicación
+const VERSION = "2026-12-28.1"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   if (TRIAL) return false;
   try {
@@ -1373,7 +1373,7 @@ function trialChrome() {
       const me = await api("/me");
       if (!me.active) return location.replace("../");
       DEMO = me.env === "sandbox";
-      HQ = me.hq ?? "";
+      HQ = me.hq ?? ""; CORP = me.google_account ?? "";
       if (HQ) APPS.unshift(["metricool", "Metricool", "Redes sociales", "Gestionado en Metricool"], ["tiktok", "TikTok @airaadaptive", "Redes sociales", "Gestionado en Metricool"]);
     }
     if (!narrow()) { drawer("nav", true); try { $("nav").classList.toggle("mini", localStorage.getItem("aira_nav") === "mini"); } catch {} }
@@ -1382,6 +1382,14 @@ function trialChrome() {
     if (TRIAL) trialChrome();
     $("mode").textContent = DEMO ? "Demostración · datos ficticios" : HQ ? "Cuenta madre · AIRA Adaptive" : "";
     if (location.search.includes("canal=conectado")) { history.replaceState(null, "", location.pathname); EXTRA.push("connectors"); toast("Aplicación conectada."); }
+    else if (location.search.includes("canal=error")) {
+      const q = new URLSearchParams(location.search), why = q.get("motivo"), app = q.get("de") === "instagram" ? "instagram" : "gmail", en = LANG === "en";
+      history.replaceState(null, "", location.pathname);
+      const text = why === "corporate_account_required" ? (en ? `For AIRA Adaptive choose the company Google account (${CORP}). Your personal account stays as it is.` : `Para AIRA Adaptive elegí la cuenta de Google de la empresa (${CORP}). Tu cuenta personal queda como está.`)
+        : why === "account_in_use" ? (en ? "That account is already connected to another organization. Choose a different one." : "Esa cuenta ya está conectada a otra organización. Elegí otra.")
+        : (en ? "The connection was not completed. Let's try again." : "La conexión no se completó. Probemos otra vez.");
+      MSGS = [...MSGS, { role: "assistant", content: text, show: ["connect:" + app], local: true }];
+    }
     rerender(); ready();
     const pull = async () => { if (TRIAL || document.hidden || BUSY || !S.connections.length) return; try { if ((await api("/app/sync", "POST")).nuevos) { await refresh(); rerender(); } } catch {} };
     pull(); setInterval(pull, 180000);

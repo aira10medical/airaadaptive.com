@@ -154,6 +154,7 @@ Enviarme el enlace|Send me the link
 Completá los datos de tu negocio.|Fill in your business details.
 Cargá tus procedimientos y valores.|Add your procedures and prices.
 Conectá tus canales desde la aplicación.|Connect your channels from the app.
+No se completó el ingreso con Google. Probemos otra vez.|Google sign-in was not completed. Let us try again.
 Abrir AIRA|Open AIRA
 Cancelar suscripción|Cancel subscription
 Tu negocio|Your business
@@ -447,6 +448,7 @@ $("newpass").onsubmit = run(async () => {
   $("newpass").hidden = true; await load(); say("Contraseña guardada.");
 });
 if (location.search.includes("canal=conectado")) say("Canal conectado.");
+if (location.search.includes("google=error")) say("No se completó el ingreso con Google. Probemos otra vez.");
 // Enlaces del correo: #confirm=… o #recover=…
 (run(async () => {
   const [kind, token] = location.hash.slice(1).split("=");
