@@ -525,7 +525,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2026-12-28.2"; // subir en cada publicación
+const VERSION = "2026-12-28.3"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   if (TRIAL) return false;
   try {
@@ -875,7 +875,7 @@ const APPS = [ // id, nombre, categoría, estado cuando no hay conexión propia
   ["zoho", "Zoho", "CRM"], ["pipedrive", "Pipedrive", "CRM"], ["salesforce", "Salesforce", "CRM"], ["excel", "Excel", "Documentos"], ["google_sheets", "Google Sheets", "Documentos", "En preparación: falta habilitarla en Google"],
   ["google_drive", "Google Drive", "Documentos"], ["onedrive", "OneDrive", "Documentos"]];
 const ABOUT = { whatsapp: "Con la clave 360dialog de tu negocio.", instagram: "Recibe mensajes y envía lo que aprobás. Para terceros falta la aprobación de Meta.", gmail: "Envía los correos que aprobás. Google avisará que la app aún está en verificación.", google_calendar: "Ve tus horarios y reserva, mueve o anula turnos.",
-  google_sheets: "Sincroniza tus fichas con una planilla, sin duplicar.", excel: "Importa .xlsx o .csv y exporta tus fichas." };
+  google_sheets: "Sincroniza tus fichas con una planilla, sin duplicar.", google_drive: "Crea, busca y ordena tus documentos. Solo accede a los que AIRA crea o vos le adjuntás.", excel: "Importa .xlsx o .csv y exporta tus fichas." };
 function appTile([id, name, , state]) {
   const on = S.connections.includes(id), ready = id === "excel" || !!S.channels_ready[id];
   const acts = [], again = async () => { await refresh(); rerender(); };
@@ -884,13 +884,13 @@ function appTile([id, name, , state]) {
   else if (on) {
     if (id === "google_sheets") acts.push(btn("pill", "Sincronizar", sheetDialog));
     if (id !== "whatsapp") acts.push(btn("pill", "Verificar", async () => { const r = await api("/app/connect/verify", "POST", { provider: id }); r.verified ? toast(LANG === "en" ? `${name} verified.` : `${name} verificado.`) : trouble("not_verified", id); }),
-      btn("pill", "Cambiar cuenta", () => connect(id === "instagram" ? "instagram" : "google")));
+      btn("pill", "Cambiar cuenta", () => connect(["instagram", "google_drive"].includes(id) ? id : "google")));
     acts.push(btn("pill", "Desconectar", async () => { await api("/disconnect", "POST", { provider: id }); await again(); toast(`${name} desconectado.`); }));
   } else if (ready && id === "whatsapp") acts.push(btn("pill", "Conectar", whatsappDialog));
   else if (ready) acts.push(btn("pill", ["gmail", "google_calendar", "google_sheets"].includes(id) ? "Conectar Google" : "Conectar", () => connect(["gmail", "google_calendar", "google_sheets"].includes(id) ? "google" : id)));
   const mark = { instagram: svg("insta"), gmail: svg("mail"), google_calendar: svg("cal") }[id] ?? name.slice(0, 2);
   const t = el("div", "app", el("div", "head", el("span", "mono", mark), el("span", "", name)),
-    el("div", "muted", on ? (id === "instagram" && S.instagram_user ? "Conectado · @" + S.instagram_user : "Conectado") : ready ? "Disponible" : state ?? "En la hoja de ruta"), ABOUT[id] && ready ? el("div", "muted", ABOUT[id]) : null, ...(id === "google_sheets" && on && S.sheet ? sheetInfo(S.sheet) : []), el("div", "acts", ...acts));
+    el("div", "muted", on ? (id === "instagram" && S.instagram_user ? "Conectado · @" + S.instagram_user : S.accounts?.[id] ? "Conectado · " + S.accounts[id] : "Conectado") : ready ? "Disponible" : state ?? "En la hoja de ruta"), ABOUT[id] && ready ? el("div", "muted", ABOUT[id]) : null, ...(id === "google_sheets" && on && S.sheet ? sheetInfo(S.sheet) : []), el("div", "acts", ...acts));
   t.dataset.q = name.toLowerCase(); return t;
 }
 function catalog() {
@@ -1089,6 +1089,8 @@ function sheetInfo(x) {
   const a = el("a", "muted", x.title || "Abrir planilla"); a.href = x.url; a.target = "_blank"; a.rel = "noopener";
   return [a, el("div", "muted", `Última sincronización: ${stamp(x.at)}`), el("div", "muted", `${x.imported} importadas (${x.created} nuevas) · ${x.exported} exportadas · ${x.records} fichas`)];
 }
+const documentsCard = () => card("Documentos", S.accounts?.google_drive ?? "", S.documents?.length ? S.documents.filter((d) => /^https:\/\/(docs|drive)\.google\.com\//.test(d.enlace)).map((d) =>
+  el("div", "acts", el("span", "", d.nombre), btn("pill", "Abrir", () => open(d.enlace, "_blank", "noopener")))) : [el("div", "muted", "Pedime un documento y lo guardo en tu Drive.")], "");
 const sheetCard = () => card("Google Sheets", "", S.sheet ? sheetInfo(S.sheet) : [el("div", "muted", "Todavía no se sincronizó ninguna planilla.")], "");
 function aiNode(m, i) {
   const n = el("div", "ai", el("p", "", m.content), ...(m.done ?? []).map((d) => el("div", "muted", d)));
@@ -1099,7 +1101,7 @@ function aiNode(m, i) {
     rating(`conv:${CONV}:${i}`), reader(() => m.content),
     last && !m.wrote && !MSGS[i - 1]?.files?.length ? icon("redo", "Regenerar", () => ask({ regenerate: true })) : null));
   (m.show ?? []).forEach((v) => {
-    const node = v.startsWith("connect:") ? connectCard(v.slice(8)) : v.startsWith("delete:") ? deleteCard(v.slice(7)) : v === "sheet" ? sheetCard() : VIEWS[v === "channels" ? "connectors" : v]?.(`g${i}-${v}`);
+    const node = v.startsWith("connect:") ? connectCard(v.slice(8)) : v.startsWith("delete:") ? deleteCard(v.slice(7)) : v === "sheet" ? sheetCard() : v === "documents" ? documentsCard() : VIEWS[v === "channels" ? "connectors" : v]?.(`g${i}-${v}`);
     if (node) n.append(node);
   });
   return n;
@@ -1107,7 +1109,7 @@ function aiNode(m, i) {
 const EXTRA = []; // vistas abiertas desde el menú (no se guardan)
 const plain = (m) => { const n = el("div", "ai", el("p", "", m.content)); if (m.actions) n.append(el("div", "tools", ...m.actions.map(([t, fn]) => btn("pill", t, fn)))); (m.show ?? []).forEach((v) => { const c = v.startsWith("connect:") ? connectCard(v.slice(8)) : null; if (c) n.append(c); }); return n; };
 /* ── Conexiones: elegir la cuenta, ver cuál quedó, verificar y resolver. Vale para cualquier aplicación. ── */
-const LABEL = { gmail: "Gmail", google_calendar: "Google Calendar", google_sheets: "Google Sheets", instagram: "Instagram", google: "Google", whatsapp: "WhatsApp" };
+const LABEL = { gmail: "Gmail", google_calendar: "Google Calendar", google_sheets: "Google Sheets", google_drive: "Google Drive", instagram: "Instagram", google: "Google", whatsapp: "WhatsApp" };
 /** AIRA dice una cosa, con sus botones; si la voz está abierta, además la dice en voz alta. */
 function guide(content, actions = []) {
   EXTRA.length = 0; MSGS = [...MSGS.filter((m) => !m.guide), { role: "assistant", content, actions, local: true, guide: true }]; rerender();
@@ -1116,7 +1118,7 @@ function guide(content, actions = []) {
 const connect = async (channel) => { try { location.assign((await api(`/connect/${channel}`, "POST")).url); } catch (e) { trouble("connector_not_configured", channel); } };
 async function trouble(code, channel) {
   const en = LANG === "en", h = await api("/app/connect/help", "POST", { code, channel, lang: LANG }).catch(() => ({ text: en ? "Let's try again." : "Probemos otra vez.", actions: ["retry"] }));
-  const to = channel === "instagram" ? "instagram" : "google";
+  const to = ["instagram", "google_drive"].includes(channel) ? channel : "google";
   guide(h.text, h.actions.map((a) => a === "switch" ? [en ? "Use another account" : "Usar otra cuenta", () => connect(to)] : [en ? "Try again" : "Reintentar", () => connect(to)]));
 }
 async function askConfirm(id) {
