@@ -293,9 +293,24 @@ function paintPlans() {
   }));
   const p = chosen(); if (!p) return;
   $("renewText").textContent = en ? `I authorize a charge of ${money(p)} per month for ${p.name}, renewing automatically until I cancel.` : `Autorizo el cargo de ${money(p)} por mes por ${p.name}, con renovación automática hasta que cancele.`;
-  $("soon").hidden = p.available; $("paypal").hidden = !p.available;
+  $("soon").hidden = p.available || !!p.ars; $("paypal").hidden = !p.available; mpButton(p);
 }
 fetch(`${URL_}/functions/v1/aira-pro/plans`).then((r) => r.json()).then((j) => { PLANS = j.plans ?? []; paintPlans(); }).catch(() => {});
+/** Pago en pesos: aparece solo si el servidor informa un precio aprobado. */
+function mpButton(p) {
+  let b = $("mp");
+  if (!b) { b = document.createElement("button"); b.id = "mp"; b.type = "button"; $("paypal").after(b); }
+  b.hidden = !p.ars;
+  if (!p.ars) return;
+  const en = LANG === "en";
+  b.textContent = (en ? "Pay in Argentine pesos with Mercado Pago · ARS " : "Pagar en pesos con Mercado Pago · $ ") + p.ars.toLocaleString("es-AR") + (en ? " per month" : " por mes");
+  b.onclick = async () => {
+    if (!$("renew").checked) return $("renew").focus();
+    b.disabled = true;
+    try { location.assign((await api("/subscribe", "POST", { accept_renewal: true, plan: p.tier, provider: "mercadopago" })).approve_url); }
+    catch (e) { b.disabled = false; alert(en ? "Sign in and try again." : "Iniciá sesión y probá de nuevo."); }
+  };
+}
 let buttons = false;
 function paypalButton(m) {
   if (buttons || !m.payments_ready || !m.paypal_client_id) return;
