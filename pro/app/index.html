@@ -184,6 +184,9 @@ try { const q = new URLSearchParams(location.search).get("lang"); if (q === "es"
 const LOCALE = () => (LANG === "en" ? "en-US" : "es-AR");
 const EN = Object.fromEntries(`Nuevo|New
 AIRA|AIRA
+Verificar|Verify
+Cambiar cuenta|Switch account
+Incidencias (Pareto)|Incidents (Pareto)
 Cuenta madre · AIRA Adaptive|Parent account · AIRA Adaptive
 Esta cuenta no tiene acceso a la organización AIRA Adaptive.|This account has no access to the AIRA Adaptive organization.
 Ingresar con otra cuenta|Sign in with another account
@@ -522,7 +525,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2026-12-28.1"; // subir en cada publicación
+const VERSION = "2026-12-28.2"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   if (TRIAL) return false;
   try {
@@ -812,7 +815,8 @@ function messageRow(m, group) {
 const VIEWS = {
   platform: () => { const p = PLATFORM ?? { orgs: [], totals: { orgs: 0, paying: 0, mrr_usd: 0 } };
     return card("Plataforma", "", [el("div", "muted", `${p.totals.orgs} organizaciones · ${p.totals.paying} de pago · USD ${p.totals.mrr_usd} por mes`),
-      ...p.orgs.map((o) => el("div", "line", el("span", "", o.business || o.email), el("span", "sp"), el("span", "muted", [o.plan, `${o.clients} clientes`, `${o.actions} acciones`, ...(o.connections.length ? [`${o.connections.length} conexiones`] : [])].join(" · "))))], ""); },
+      ...p.orgs.map((o) => el("div", "line", el("span", "", o.business || o.email), el("span", "sp"), el("span", "muted", [o.plan, `${o.clients} clientes`, `${o.actions} acciones`, ...(o.connections.length ? [`${o.connections.length} conexiones`] : [])].join(" · ")))),
+      ...(p.pareto?.length ? [el("h2", "", "Incidencias (Pareto)"), ...p.pareto.map((x) => el("div", "line", el("span", "", x.cause), el("span", "sp"), el("span", "muted", `${x.count} · ${x.cumulative}% · ${x.resolved} resueltas${x.minutes != null ? ` · ${x.minutes} min` : ""}`)))] : [])], ""); },
   automations: () => card("Automatizaciones", "", [["cal", "Recordatorios de turnos"], ["yes", "Confirmaciones"], ["tasks", "Lista de espera"], ["redo", "Ofertas de turnos liberados"]].map(([ic, t]) =>
     el("div", "line", svg(ic), el("span", "", t), el("span", "sp"), el("span", "muted", "Preparo, vos aprobás"))), ""),
   reports: () => { const out = card("Informes", "", [summary() ?? el("div", "muted", "Sin novedades."), el("div", "send", btn("pill", "Exportar", exportSheet))], ""); return out; },
@@ -879,9 +883,11 @@ function appTile([id, name, , state]) {
   else if (id === "excel") acts.push(btn("pill", "Importar", () => $("sheet").click()), btn("pill", "Exportar", exportSheet));
   else if (on) {
     if (id === "google_sheets") acts.push(btn("pill", "Sincronizar", sheetDialog));
+    if (id !== "whatsapp") acts.push(btn("pill", "Verificar", async () => { const r = await api("/app/connect/verify", "POST", { provider: id }); r.verified ? toast(LANG === "en" ? `${name} verified.` : `${name} verificado.`) : trouble("not_verified", id); }),
+      btn("pill", "Cambiar cuenta", () => connect(id === "instagram" ? "instagram" : "google")));
     acts.push(btn("pill", "Desconectar", async () => { await api("/disconnect", "POST", { provider: id }); await again(); toast(`${name} desconectado.`); }));
   } else if (ready && id === "whatsapp") acts.push(btn("pill", "Conectar", whatsappDialog));
-  else if (ready) acts.push(btn("pill", ["gmail", "google_calendar", "google_sheets"].includes(id) ? "Conectar Google" : "Conectar", async () => location.assign((await api(`/connect/${["gmail", "google_calendar", "google_sheets"].includes(id) ? "google" : id}`, "POST")).url)));
+  else if (ready) acts.push(btn("pill", ["gmail", "google_calendar", "google_sheets"].includes(id) ? "Conectar Google" : "Conectar", () => connect(["gmail", "google_calendar", "google_sheets"].includes(id) ? "google" : id)));
   const mark = { instagram: svg("insta"), gmail: svg("mail"), google_calendar: svg("cal") }[id] ?? name.slice(0, 2);
   const t = el("div", "app", el("div", "head", el("span", "mono", mark), el("span", "", name)),
     el("div", "muted", on ? (id === "instagram" && S.instagram_user ? "Conectado · @" + S.instagram_user : "Conectado") : ready ? "Disponible" : state ?? "En la hoja de ruta"), ABOUT[id] && ready ? el("div", "muted", ABOUT[id]) : null, ...(id === "google_sheets" && on && S.sheet ? sheetInfo(S.sheet) : []), el("div", "acts", ...acts));
@@ -1099,7 +1105,37 @@ function aiNode(m, i) {
   return n;
 }
 const EXTRA = []; // vistas abiertas desde el menú (no se guardan)
-const plain = (m) => { const n = el("div", "ai", el("p", "", m.content)); (m.show ?? []).forEach((v) => { const c = v.startsWith("connect:") ? connectCard(v.slice(8)) : null; if (c) n.append(c); }); return n; };
+const plain = (m) => { const n = el("div", "ai", el("p", "", m.content)); if (m.actions) n.append(el("div", "tools", ...m.actions.map(([t, fn]) => btn("pill", t, fn)))); (m.show ?? []).forEach((v) => { const c = v.startsWith("connect:") ? connectCard(v.slice(8)) : null; if (c) n.append(c); }); return n; };
+/* ── Conexiones: elegir la cuenta, ver cuál quedó, verificar y resolver. Vale para cualquier aplicación. ── */
+const LABEL = { gmail: "Gmail", google_calendar: "Google Calendar", google_sheets: "Google Sheets", instagram: "Instagram", google: "Google", whatsapp: "WhatsApp" };
+/** AIRA dice una cosa, con sus botones; si la voz está abierta, además la dice en voz alta. */
+function guide(content, actions = []) {
+  EXTRA.length = 0; MSGS = [...MSGS.filter((m) => !m.guide), { role: "assistant", content, actions, local: true, guide: true }]; rerender();
+  if (RT) emit(RT, { type: "response.create", response: { instructions: (LANG === "en" ? "Say only: " : "Decí solamente: ") + content } });
+}
+const connect = async (channel) => { try { location.assign((await api(`/connect/${channel}`, "POST")).url); } catch (e) { trouble("connector_not_configured", channel); } };
+async function trouble(code, channel) {
+  const en = LANG === "en", h = await api("/app/connect/help", "POST", { code, channel, lang: LANG }).catch(() => ({ text: en ? "Let's try again." : "Probemos otra vez.", actions: ["retry"] }));
+  const to = channel === "instagram" ? "instagram" : "google";
+  guide(h.text, h.actions.map((a) => a === "switch" ? [en ? "Use another account" : "Usar otra cuenta", () => connect(to)] : [en ? "Try again" : "Reintentar", () => connect(to)]));
+}
+async function askConfirm(id) {
+  const en = LANG === "en", p = await api("/app/connect/pending", "POST", { id }).catch(() => null);
+  if (!p) return trouble("expired", "google");
+  const org = S.config.practice_name || (en ? "your business" : "tu negocio"), apps = p.apps.map((a) => LABEL[a] ?? a).join(", ");
+  const other = [en ? "Use another account" : "Usar otra cuenta", async () => { await api("/app/connect/cancel", "POST", { id }); connect(p.channel); }];
+  const cancel = [en ? "Cancel" : "Cancelar", async () => { await api("/app/connect/cancel", "POST", { id }); guide(en ? "Nothing was connected." : "Quedó sin conectar."); }];
+  const yes = (move) => async () => {
+    try {
+      const r = await api("/app/connect/confirm", "POST", { id, move }); await refresh();
+      if (r.verified) guide(en ? `Done and verified: ${p.identity} works with ${org}.` : `Listo y verificado: ${p.identity} ya trabaja con ${org}.`, [[en ? "See connections" : "Ver conexiones", () => view("connectors")]]);
+      else trouble("not_verified", p.channel);
+    } catch { trouble("account_in_use", p.channel); }
+  };
+  if (p.conflict && !p.conflict.canMove) { await api("/app/connect/cancel", "POST", { id }); return trouble("account_in_use", p.channel); }
+  if (p.conflict) return guide(en ? `${p.identity} is connected to another organization of yours. Shall I bring it to ${org}?` : `${p.identity} está en otra organización tuya. ¿La traigo a ${org}?`, [[en ? "Bring it here" : "Traerla acá", yes(true)], other, cancel]);
+  guide(en ? `You are linking ${p.identity} (${apps}) to ${org}. Confirm?` : `Vas a vincular ${p.identity} (${apps}) a ${org}. ¿Confirmás?`, [[en ? "Confirm" : "Confirmar", yes(false)], other, cancel]);
+}
 /** El inicio: la esfera, un subtítulo con lo último que dijo AIRA y el historial plegado. */
 let OPEN_LOG = false;
 function home(msg) {
@@ -1382,13 +1418,9 @@ function trialChrome() {
     if (TRIAL) trialChrome();
     $("mode").textContent = DEMO ? "Demostración · datos ficticios" : HQ ? "Cuenta madre · AIRA Adaptive" : "";
     if (location.search.includes("canal=conectado")) { history.replaceState(null, "", location.pathname); EXTRA.push("connectors"); toast("Aplicación conectada."); }
-    else if (location.search.includes("canal=error")) {
-      const q = new URLSearchParams(location.search), why = q.get("motivo"), app = q.get("de") === "instagram" ? "instagram" : "gmail", en = LANG === "en";
-      history.replaceState(null, "", location.pathname);
-      const text = why === "corporate_account_required" ? (en ? `For AIRA Adaptive choose the company Google account (${CORP}). Your personal account stays as it is.` : `Para AIRA Adaptive elegí la cuenta de Google de la empresa (${CORP}). Tu cuenta personal queda como está.`)
-        : why === "account_in_use" ? (en ? "That account is already connected to another organization. Choose a different one." : "Esa cuenta ya está conectada a otra organización. Elegí otra.")
-        : (en ? "The connection was not completed. Let's try again." : "La conexión no se completó. Probemos otra vez.");
-      MSGS = [...MSGS, { role: "assistant", content: text, show: ["connect:" + app], local: true }];
+    else if (location.search.includes("canal=error") || location.search.includes("confirmar=")) {
+      const q = new URLSearchParams(location.search); history.replaceState(null, "", location.pathname);
+      if (q.get("confirmar")) askConfirm(q.get("confirmar")); else trouble(q.get("motivo") ?? "", q.get("de") ?? "google");
     }
     rerender(); ready();
     const pull = async () => { if (TRIAL || document.hidden || BUSY || !S.connections.length) return; try { if ((await api("/app/sync", "POST")).nuevos) { await refresh(); rerender(); } } catch {} };
