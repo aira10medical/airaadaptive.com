@@ -273,6 +273,8 @@ function addProc(p = {}) {
   $("procs").append(d);
 }
 /* ── Planes: mismas funciones, distinta capacidad. ── */
+// Organización pedida en el enlace: se recuerda antes de iniciar sesión.
+{ const e = new URLSearchParams(location.search).get("empresa"); if (e) try { e === "aira" ? localStorage.setItem("aira_org", "hq") : localStorage.removeItem("aira_org"); } catch {} }
 let PLANS = [], PLAN = new URLSearchParams(location.search).get("plan") || "", ME = null;
 try { PLAN ||= localStorage.getItem("aira_plan") || "pro"; localStorage.setItem("aira_plan", PLAN); } catch {}
 const money = (p) => `USD ${LANG === "en" ? p.price : p.price.replace(".", ",")}`;
@@ -369,6 +371,8 @@ async function load() {
   const { data } = await sb.auth.getSession();
   $("auth").hidden = !!data.session; $("app").hidden = !data.session;
   if (!data.session) return;
+  // Si se pidió AIRA Adaptive, se entra directo: la aplicación valida el acceso y nunca muestra otra organización en su lugar.
+  try { if (localStorage.getItem("aira_org") === "hq" && !location.search.includes("cuenta")) return location.replace("app/" + (location.search.includes("canal=conectado") ? "?canal=conectado" : "")); } catch {}
   try {
     const m = await api("/me"); paint(m);
     if (m.active && !location.search.includes("cuenta")) return location.replace("app/" + (location.search.includes("canal=conectado") ? "?canal=conectado" : ""));
