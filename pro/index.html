@@ -275,6 +275,9 @@ function addProc(p = {}) {
 /* ── Planes: mismas funciones, distinta capacidad. ── */
 // Organización pedida en el enlace: se recuerda antes de iniciar sesión.
 { const e = new URLSearchParams(location.search).get("empresa"); if (e) try { e === "aira" ? localStorage.setItem("aira_org", "hq") : localStorage.removeItem("aira_org"); } catch {} }
+// Entrando a AIRA Adaptive no hay nada que vender: queda solo el ingreso.
+try { if (localStorage.getItem("aira_org") === "hq" && !location.search.includes("cuenta")) document.head.insertAdjacentHTML("beforeend",
+  "<style>body ul, body h2:not(#auth h2):not(#newpass h2), h1 ~ p:not(#msg):not(#mode), #plans, #consent-banner{display:none!important}</style>"); } catch {}
 let PLANS = [], PLAN = new URLSearchParams(location.search).get("plan") || "", ME = null;
 try { PLAN ||= localStorage.getItem("aira_plan") || "pro"; localStorage.setItem("aira_plan", PLAN); } catch {}
 const money = (p) => `USD ${LANG === "en" ? p.price : p.price.replace(".", ",")}`;
