@@ -1034,7 +1034,7 @@ function firstSteps() {
   const out = [], google = async () => location.assign((await api("/connect/google", "POST")).url);
   if (!S.config.practice_name && !S.config.onboarded) out.push(btn("pill", "Configurar mi negocio", () => ask({ text: "Quiero configurar mi negocio." })));
   if (!["gmail", "google_calendar"].some((c) => S.connections.includes(c))) out.push(btn("pill", "Conectar Google", google));
-  if (!S.connections.includes("whatsapp")) out.push(btn("pill", "Conectar WhatsApp", whatsappDialog));
+  if (!HQ && !S.connections.includes("whatsapp")) out.push(btn("pill", "Conectar WhatsApp", whatsappDialog));
   return out;
 }
 const ITEMS = { platform: ["sales", "Plataforma", "platform"], aira: ["wave", "AIRA"], automations: ["redo", "Automatizaciones", "automations"], reports: ["doc", "Informes", "reports"], new: ["edit", "Nuevo"], inbox: ["inbox", "Mensajes", "messages"], agenda: ["cal", "Agenda", "agenda"], clients: ["user", "Clientes", "patients"], connectors: ["grid", "Conexiones", "connectors"],
