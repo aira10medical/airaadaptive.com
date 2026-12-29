@@ -443,7 +443,7 @@ Mensajes|Messages
 Al conectar Google, marcá «Seleccionar todo» y tocá Continuar.|When connecting Google, tick “Select all” and tap Continue.
 Demostración · datos ficticios|Demo · fictitious data
 Aplicación conectada.|App connected.
-Esta función requiere Pro activo.|This feature requires an active Pro plan.
+Esta función requiere un plan activo.|This feature requires an active plan.
 Alcanzaste el límite mensual.|You reached the monthly limit.
 No pude responder. Probá de nuevo.|I could not answer. Try again.
 El canal no respondió.|The channel did not respond.
@@ -537,7 +537,7 @@ async function fresh() { // true si hay una versión nueva y se está recargando
 }
 addEventListener("visibilitychange", () => { if (!document.hidden && !RT && !BUSY && !$("text").value) fresh(); });
 let S = null, CONV = null, MSGS = [], BUSY = false, FILES = [], DICT = false, REC = null;
-const ERR = { pro_required: "Esta función requiere Pro activo.", monthly_limit: "Usaste las acciones de tu plan este mes. Tu información sigue disponible; podés ampliar el plan desde Mi cuenta.", client_limit: "Llegaste a los clientes activos de tu plan. Los que ya tenés siguen disponibles.", ai_failed: "No pude responder. Probá de nuevo.",
+const ERR = { pro_required: "Esta función requiere un plan activo.", monthly_limit: "Usaste las acciones de tu plan este mes. Tu información sigue disponible; podés ampliar el plan desde Mi cuenta.", client_limit: "Llegaste a los clientes activos de tu plan. Los que ya tenés siguen disponibles.", ai_failed: "No pude responder. Probá de nuevo.",
   channel_failed: "El canal no respondió.", connector_not_configured: "Ese canal todavía no está habilitado.", cannot_regenerate: "Esa respuesta hizo cambios: no se puede regenerar.",
   voice_failed: "La voz no está disponible ahora.", voice_pending_privacy: "La voz todavía no está habilitada para datos reales.",
   bad_attachment: "Adjunto no admitido: imagen, PDF o texto, hasta 4 MB en total.",
@@ -1004,7 +1004,7 @@ function whatsappDialog() {
   const [l, key] = field("Clave API de 360dialog de tu negocio", ""); key.type = "password"; key.autocomplete = "off";
   const test = el("input"); test.type = "checkbox";
   dialog("Conectar WhatsApp Business", [el("div", "muted", "¿Querés seguir usando tu número habitual? En 360dialog elegí «Add channel», marcá «Business App» y escaneá el código con tu WhatsApp Business (la app tiene que llevar al menos 7 días en uso). Después pegá acá la clave."), el("div", "fields", l), el("div", "line", el("label", "", test, "Es una clave de prueba (sandbox)")),
-    el("div", "muted", "La clave se guarda cifrada. Si ese número ya usa otra integración en 360dialog, su recepción pasa a AIRA Pro.")],
+    el("div", "muted", "La clave se guarda cifrada. Si ese número ya usa otra integración en 360dialog, su recepción pasa a AIRA Adaptive.")],
     async () => { await api("/app/whatsapp/connect", "POST", { api_key: key.value, sandbox: test.checked }); await refresh(); rerender(); toast("WhatsApp conectado"); }, "Conectar");
 }
 function settings() {
