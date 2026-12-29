@@ -48,18 +48,37 @@ window.AiraTrial = (function () {
       var text = String(body.text || "").trim();
       var reply;
       if (!adapted) reply = await adapt(text);
-      else reply = L("Puedo abrir tu agenda, mostrarte clientes y mensajes, o conectar tus canales. Para conversar libremente, tocá el micrófono.",
-        "I can open your calendar, show clients and messages, or connect your channels. To chat freely, tap the microphone.");
+      else reply = L("En la demostración puedo abrir la agenda, agregar o editar un cliente ficticio, agendar un turno y exportar los datos; todo simulado. Para conversar libremente, tocá el micrófono.",
+        "In the demo I can open your calendar, add or edit a fictitious client, book an appointment and export the data; all simulated. To chat freely, tap the microphone.");
       var history = (body.history || []).concat([{ role: "user", content: text }, { role: "assistant", content: reply }]);
       return { conversation_id: null, messages: history };
     })();
   }
 
+  /** Órdenes escritas que la demostración entiende; ejecutan las mismas acciones que la voz. */
+  function intent(text) {
+    var t = String(text).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    var what = /agenda|turno|calendar|appointment/.test(t) ? "agenda" : /mensaje|message/.test(t) ? "mensajes" : "fichas";
+    if (/\b(exporta|exportar|descarga|descargar|export|download)/.test(t)) return { name: "exportar_datos", args: { que: what } };
+    var m = String(text).match(/(?:agreg[aá]r?|cre[aá]r?|actualiz[aá]r?|add|create|update)\s+(?:(?:a|al|un|una|el|la|the)\s+)?(?:cliente|clienta|paciente|ficha(?:\s+de)?|client)\s+([^,.:]{2,60})(?:[,.:]\s*(.+))?/i);
+    if (m) return { name: "guardar_cliente", args: { nombre: m[1].trim(), nota: (m[2] || "").trim() } };
+    m = String(text).match(/(?:agend[aá]r?|reserv[aá]r?|book)\s+(?:(?:un turno|an appointment)\s+)?(?:(?:a|para|for)\s+)?([^,.:]{2,60})/i);
+    if (m) return { name: "agendar_demo", args: { nombre: m[1].trim() } };
+    return null;
+  }
+
   return {
+    intent: intent,
     set lang(v) { en = v === "en"; },
     reset: function () { db = seed(profile(), ""); talk = {}; adapted = false; },
     adapt: adapt,
     add: function (kind, data) {
+      if (kind === "cliente") {
+        var name = String(data.nombre || "").slice(0, 60), old = db.patients.find(function (p) { return p.name.toLowerCase() === name.toLowerCase(); });
+        if (old) { if (data.nota) old.notes = String(data.nota).slice(0, 300); return L("actualicé", "updated"); }
+        db.patients.unshift({ id: "d" + (seq++), name: name, contact: "", interest: "", stage: "consulta", next_step: "", notes: String(data.nota || L("Ficha de demostración", "Demo record")).slice(0, 300), updated_at: new Date().toISOString() });
+        return L("creé", "created");
+      }
       if (kind === "turno") {
         var when = new Date(data.cuando || at(1, 12)); if (isNaN(when)) when = new Date(at(1, 12));
         db.appointments.push({ id: "a" + (seq++), patient: String(data.nombre || L("Cliente nuevo", "New client")).slice(0, 60), starts_at: when.toISOString(), kind: L("Turno de demostración", "Demo appointment"), status: "reservado", confirmed: false, amount: null });
@@ -71,6 +90,13 @@ window.AiraTrial = (function () {
     api: async function (path, method, body, history) {
       if (path === "/app/state") return structuredClone(db);
       if (path === "/app/chat") return chat(Object.assign({ history: history }, body));
+      if (path === "/app/export") {
+        var q = function (v) { return '"' + String(v == null ? "" : v).replace(/^([=+\-@])/, "'$1").replace(/"/g, '""') + '"'; };
+        var rows = body.que === "agenda" ? [["Inicio", "Nombre", "Servicio", "Estado"]].concat(db.appointments.map(function (a) { return [a.starts_at, a.patient, a.kind, a.status]; }))
+          : body.que === "mensajes" ? [["De", "Canal", "Mensaje", "Borrador"]].concat(db.messages.map(function (m) { return [m.sender, m.channel, m.body, m.draft]; }))
+          : [["Nombre", "Interés", "Etapa", "Notas"]].concat(db.patients.map(function (p) { return [p.name, p.interest, p.stage, p.notes]; }));
+        return { name: "demo-ficticio-" + body.que + ".csv", rows: rows.length - 1, csv: "\ufeff" + rows.map(function (r) { return r.map(q).join(";"); }).join("\r\n") };
+      }
       if (path === "/app/prefs") { db.prefs = body; return { prefs: db.prefs }; }
       if (path === "/config") { db.config = Object.assign(db.config, body); return {}; }
       var m = body && db.messages.find(function (x) { return x.id === body.id; });
