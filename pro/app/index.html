@@ -527,7 +527,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2026-12-29.8"; // subir en cada publicación
+const VERSION = "2026-12-29.9"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   if (TRIAL) return false;
   try {
@@ -992,7 +992,7 @@ const PLAN = (() => {
   const q = new URLSearchParams(location.search).get("plan");
   try { if (["basic", "pro", "medical"].includes(q)) localStorage.setItem("aira_plan", q); return localStorage.getItem("aira_plan"); } catch { return q; }
 })();
-let FIRST = false, OFFERED = false, TRIAL_INFO = {}, PATHS = [["Comparar planes", () => { keepTrial(); location.assign("../"); }]];
+let ASKED_APPS = false, FIRST = false, OFFERED = false, TRIAL_INFO = {}, PATHS = [["Comparar planes", () => { keepTrial(); location.assign("../"); }]];
 function keepTrial() {
   try { localStorage.setItem("aira_trial", JSON.stringify({ plan: PLAN, ...TRIAL_INFO, messages: MSGS.slice(-20).map((m) => ({ role: m.role, content: m.content })) })); } catch {}
 }
@@ -1042,11 +1042,15 @@ async function freeTurn(text, before) {
   // Cupo general del servicio: no es el crédito de la persona, así que no se ofrece pagar.
   if (r.busy) return reply("La prueba gratuita tiene disponibilidad temporalmente limitada. Volvé a intentar más tarde; tus créditos se conservan.");
   if (r.exhausted) { await offer(); const out = reply("Ya usaste tus mensajes gratuitos. Para seguir, elegí cómo continuar."); MSGS.at(-1).actions = PATHS; rerender(); toEnd(); return out; }
-  let say = r.reply; const show = [];
+  let say = r.reply; const show = [], said = [];
   for (const a of r.actions) {
     const out = await demoRun(a.name, a.args); show.push(...(out.show ?? []));
-    if (!say) say = out.say;
+    said.push(a.name === "adaptar_negocio" ? "Ya adapté la pantalla a tu actividad, con datos de ejemplo." : out.say);
   }
+  if (!say) say = said.join("\n");
+  // Después del primer resultado, una sola vez: con qué trabaja.
+  if (!ASKED_APPS && r.actions.length && !r.actions.some((a) => a.name === "consultar_conexion" || a.name === "guardar_trabajo")) say += "\n¿Con qué aplicaciones trabajás habitualmente? Te ayudo a conectarlas.";
+  if (r.actions.length) ASKED_APPS = true;
   MSGS = [...before, mine, { role: "assistant", content: say || "Listo.", show, local: true }]; rerender(); toEnd(); keepTrial();
   if (r.actions.length && !FIRST) { FIRST = true; AiraTrial.track("primera_tarea", PLAN); }
   if (r.left <= Math.max(2, Math.ceil(r.total * 0.2))) await offer();
@@ -1063,7 +1067,7 @@ async function demoRun(name, a) {
     const c = await AiraTrial.post("/demo/connection", { app: a.aplicacion });
     if (!c.nombre) return { say: "Decime el nombre de la aplicación y te cuento cómo conectarla." };
     const estado = { disponible: "se puede conectar al crear tu cuenta", proximamente: "todavía no está disponible", no_disponible: "todavía no la tenemos; dejé anotado el pedido" }[c.estado];
-    return { say: `${c.nombre}: ${estado}. Tiempo: ${c.tiempo}. Vos hacés: ${c.pasos} Permisos: ${c.permisos} Mientras tanto: ${c.alternativa}` };
+    return { say: c.estado === "disponible" ? `${c.nombre}: ${estado}; ${c.tiempo}. ${c.pasos}` : `${c.nombre}: ${estado} (${c.tiempo}). Mientras tanto: ${c.alternativa}` };
   }
   if (name === "guardar_trabajo") { saveDialog(); return { say: "Dejame tu email en la ventana y te envío el enlace para retomarlo. Sin eso la sesión es temporal." }; }
   if (name === "consultar_planes") {
