@@ -58,6 +58,7 @@ window.AiraTrial = (function () {
   /** Órdenes escritas que la demostración entiende; ejecutan las mismas acciones que la voz. */
   function intent(text) {
     var t = String(text).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    if (/\b(guardar mi trabajo|guarda(r)? (la )?(conversacion|sesion|configuracion)|continuar despues|save my work)\b/.test(t)) return { name: "guardar_trabajo", args: {} };
     var what = /agenda|turno|calendar|appointment/.test(t) ? "agenda" : /mensaje|message/.test(t) ? "mensajes" : "fichas";
     if (/\b(exporta|exportar|descarga|descargar|export|download)/.test(t)) return { name: "exportar_datos", args: { que: what } };
     var m = String(text).match(/(?:agreg[aá]r?|cre[aá]r?|actualiz[aá]r?|add|create|update)\s+(?:(?:a|al|un|una|el|la|the)\s+)?(?:cliente|clienta|paciente|ficha(?:\s+de)?|client)\s+([^,.:]{2,60})(?:[,.:]\s*(.+))?/i);
@@ -88,7 +89,13 @@ window.AiraTrial = (function () {
     fetch(BASE + "/demo/event", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ event: event, plan: plan }), keepalive: true }).catch(function () {});
   }
 
+  async function post(path, body) {
+    var r = await fetch(BASE + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    var j = await r.json().catch(function () { return {}; }); j.ok_ = r.ok; return j;
+  }
+
   return {
+    post: post,
     track: track,
     free: free,
     catalog: catalog,
