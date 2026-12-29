@@ -293,17 +293,21 @@ function paintPlans() {
     return l;
   }));
   const p = chosen(); if (!p) return;
-  $("renewText").textContent = en ? `I authorize a charge of ${money(p)} per month for ${p.name}, renewing automatically until I cancel.` : `Autorizo el cargo de ${money(p)} por mes por ${p.name}, con renovación automática hasta que cancele.`;
-  $("soon").hidden = p.available || !!p.ars; $("paypal").hidden = !p.available; mpButton(p);
+  $("renewText").textContent = en ? `I authorize a charge of ${money(p)} per month for ${p.name}${p.ars_venta ? ` with PayPal, or ARS ${p.ars.toLocaleString("es-AR")} with Mercado Pago` : ""}, renewing automatically until I cancel.` : `Autorizo el cargo de ${money(p)} por mes por ${p.name}${p.ars_venta ? ` con PayPal, o de $ ${p.ars.toLocaleString("es-AR")} con Mercado Pago` : ""}, con renovación automática hasta que cancele.`;
+  $("soon").hidden = p.available || !!p.ars_venta; $("paypal").hidden = !p.available; mpButton(p);
 }
 fetch(`${URL_}/functions/v1/aira-pro/plans`).then((r) => r.json()).then((j) => { PLANS = j.plans ?? []; paintPlans(); }).catch(() => {});
 /** Pago en pesos: aparece solo si el servidor informa un precio aprobado. */
 function mpButton(p) {
   let b = $("mp");
   if (!b) { b = document.createElement("button"); b.id = "mp"; b.type = "button"; $("paypal").after(b); }
-  b.hidden = !p.ars;
-  if (!p.ars) return;
   const en = LANG === "en";
+  let info = $("arsinfo");
+  if (!info) { info = document.createElement("p"); info.id = "arsinfo"; info.className = "muted"; $("paypal").before(info); }
+  info.hidden = !p.ars || p.ars_venta;
+  if (p.ars) info.textContent = (en ? "Price in Argentina: ARS " : "Precio en Argentina: $ ") + p.ars.toLocaleString("es-AR") + (en ? " per month · Mercado Pago coming soon." : " por mes · Mercado Pago disponible próximamente.");
+  b.hidden = !p.ars_venta;
+  if (!p.ars_venta) return;
   b.textContent = (en ? "Pay in Argentine pesos with Mercado Pago · ARS " : "Pagar en pesos con Mercado Pago · $ ") + p.ars.toLocaleString("es-AR") + (en ? " per month" : " por mes");
   b.onclick = async () => {
     if (!$("renew").checked) return $("renew").focus();

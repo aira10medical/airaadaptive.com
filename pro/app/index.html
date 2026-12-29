@@ -527,7 +527,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2026-12-29.6"; // subir en cada publicación
+const VERSION = "2026-12-29.7"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   if (TRIAL) return false;
   try {
@@ -1035,7 +1035,7 @@ async function demoRun(name, a) {
     const i = (await AiraTrial.catalog()).info;
     // La voz recibe los datos y los cuenta; el texto los muestra tal como vienen de la fuente única.
     if (a.voz) return { say: JSON.stringify(i) };
-    return { say: `${i.planes.map((p) => `${p.nombre}: USD ${p.precio_usd_mes.replace(/\.00$/, "").replace(".", ",")} por mes`).join("\n")}\nEnterprise: ${i.enterprise.precio}.\n\nPago: ${i.medios_de_pago.join(" y ")}. ${i.renovacion}\n${i.periodo_gratuito}\nSoporte: ${i.soporte}`,
+    return { say: `${i.planes.map((p) => `${p.nombre}: USD ${p.precio_usd_mes.replace(/\.00$/, "").replace(".", ",")} por mes${p.precio_ars_mes ? ` · en Argentina $ ${p.precio_ars_mes.toLocaleString("es-AR")}` : ""}`).join("\n")}\nEnterprise: ${i.enterprise.precio}.\n\nPago: ${i.medios_de_pago.join(" y ")}. ${i.pesos_argentinos ?? ""} ${i.renovacion}\n${i.periodo_gratuito}\nSoporte: ${i.soporte}`,
       show: [] };
   }
   if (name === "guardar_cliente") { const r = AiraTrial.add("cliente", a); await refresh(); await go("patients"); return { say: `Simulado: ${r} la ficha ficticia de ${a.nombre}.` }; }
