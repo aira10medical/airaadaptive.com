@@ -527,7 +527,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2026-12-29.5"; // subir en cada publicación
+const VERSION = "2026-12-29.6"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   if (TRIAL) return false;
   try {
@@ -730,7 +730,9 @@ function trialSession(r) {
       tool("exportar_datos", "Descarga un CSV con los datos ficticios de la demostración.", { que: { type: "string", enum: ["fichas", "agenda", "mensajes"] } }, ["que"])],
     max_output_tokens: 600, audio: { input: { turn_detection: { type: "semantic_vad", eagerness: "low", create_response: true, interrupt_response: false } } } } });
   emit(r, { type: "response.create", response: { instructions: LANG === "en" ? "Say only: Hi, I'm AIRA. Shall we talk?" : "Decí solamente: Hola, soy AIRA. ¿Hablamos?" } });
-  if (r.limit) r.max = setTimeout(() => { if (RT !== r) return; stopVoice("Gracias por conversar. Cuando quieras, seguimos."); offer(); }, r.limit * 1000);
+  // AIRA hace la invitación mientras la llamada sigue abierta; el corte llega al límite.
+  if (r.limit) { setTimeout(() => { if (RT === r) offer(); }, Math.max(r.limit - 16, 5) * 1000);
+    r.max = setTimeout(() => { if (RT !== r) return; stopVoice("Gracias por conversar. Cuando quieras, seguimos."); offer(); }, r.limit * 1000); }
   r.pc.onconnectionstatechange = () => RT === r && ["failed", "disconnected"].includes(r.pc.connectionState) && stopVoice("Se cortó la voz.");
   return r;
 }
@@ -1001,7 +1003,7 @@ async function offer() {
   const paths = PATHS = [...(p ? [[`Contratar ${p.name}`, () => { AiraTrial.track("eligio_plan", p.tier); keepTrial(); location.assign("../?plan=" + p.tier); }]] : []), ["Comparar planes", () => { AiraTrial.track("comparo_planes", PLAN); keepTrial(); location.assign("../"); }]];
   MSGS = [...MSGS, { role: "assistant", content: say, actions: paths, local: true }]; rerender(); toEnd(); keepTrial();
   dialog("AIRA", [el("p", "", say), el("div", "send", ...paths.map(([t, fn]) => btn("pill solid", t, fn)))], () => {}, "Seguir mirando");
-  if (RT?.mic) emit(RT, { type: "response.create", response: { instructions: "Decí exactamente: " + say } });
+  if (RT?.mic) { if (RT.active) emit(RT, { type: "response.cancel" }); emit(RT, { type: "response.create", response: { instructions: "Decí exactamente: " + say } }); }
 }
 /** Un turno de la prueba gratuita. Devuelve null si la conversación con créditos no está habilitada. */
 async function freeTurn(text, before) {
