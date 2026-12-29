@@ -527,7 +527,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2026-12-29.4"; // subir en cada publicación
+const VERSION = "2026-12-29.5"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   if (TRIAL) return false;
   try {
@@ -988,7 +988,7 @@ const PLAN = (() => {
   const q = new URLSearchParams(location.search).get("plan");
   try { if (["basic", "pro", "medical"].includes(q)) localStorage.setItem("aira_plan", q); return localStorage.getItem("aira_plan"); } catch { return q; }
 })();
-let OFFERED = false, TRIAL_INFO = {};
+let OFFERED = false, TRIAL_INFO = {}, PATHS = [["Comparar planes", () => { keepTrial(); location.assign("../"); }]];
 function keepTrial() {
   try { localStorage.setItem("aira_trial", JSON.stringify({ plan: PLAN, ...TRIAL_INFO, messages: MSGS.slice(-20).map((m) => ({ role: m.role, content: m.content })) })); } catch {}
 }
@@ -998,7 +998,7 @@ async function offer() {
   AiraTrial.track("oferta_mostrada", PLAN);
   let p; try { p = (await AiraTrial.catalog()).plans.find((x) => x.tier === PLAN); } catch {}
   const say = (p ? `Veo que te interesa ${p.name}. ` : "Tu crédito gratuito está por terminar. ") + "¿Te gustaría suscribirte o revisar nuestros planes para elegir el que más te convenga?";
-  const paths = [...(p ? [[`Contratar ${p.name}`, () => { AiraTrial.track("eligio_plan", p.tier); keepTrial(); location.assign("../?plan=" + p.tier); }]] : []), ["Comparar planes", () => { AiraTrial.track("comparo_planes", PLAN); keepTrial(); location.assign("../"); }]];
+  const paths = PATHS = [...(p ? [[`Contratar ${p.name}`, () => { AiraTrial.track("eligio_plan", p.tier); keepTrial(); location.assign("../?plan=" + p.tier); }]] : []), ["Comparar planes", () => { AiraTrial.track("comparo_planes", PLAN); keepTrial(); location.assign("../"); }]];
   MSGS = [...MSGS, { role: "assistant", content: say, actions: paths, local: true }]; rerender(); toEnd(); keepTrial();
   dialog("AIRA", [el("p", "", say), el("div", "send", ...paths.map(([t, fn]) => btn("pill solid", t, fn)))], () => {}, "Seguir mirando");
   if (RT?.mic) emit(RT, { type: "response.create", response: { instructions: "Decí exactamente: " + say } });
@@ -1012,7 +1012,7 @@ async function freeTurn(text, before) {
   if (r.realData) { mine.content = "(dato personal no enviado)"; return reply("En la prueba trabajo solo con datos ficticios, así que ese correo o teléfono no salió de tu navegador. Probá con un ejemplo inventado, o creá tu cuenta para trabajar con datos reales con tu autorización."); }
   // Cupo general del servicio: no es el crédito de la persona, así que no se ofrece pagar.
   if (r.busy) return reply("La prueba gratuita tiene disponibilidad temporalmente limitada. Volvé a intentar más tarde; tus créditos se conservan.");
-  if (r.exhausted) { reply("Ya usaste tus mensajes gratuitos."); await offer(); return MSGS.at(-1).content; }
+  if (r.exhausted) { await offer(); const out = reply("Ya usaste tus mensajes gratuitos. Para seguir, elegí cómo continuar."); MSGS.at(-1).actions = PATHS; rerender(); toEnd(); return out; }
   let say = r.reply; const show = [];
   for (const a of r.actions) {
     const out = await demoRun(a.name, a.args); show.push(...(out.show ?? []));
