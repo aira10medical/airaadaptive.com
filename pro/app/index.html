@@ -527,7 +527,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2026-12-29.9"; // subir en cada publicación
+const VERSION = "2026-12-29.10"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   if (TRIAL) return false;
   try {
@@ -671,7 +671,7 @@ function stopVoice(msg) {
   if (msg) toast(msg);
 }
 const emit = (r, ev) => r.ch.readyState === "open" && r.ch.send(JSON.stringify(ev));
-function idle(r) { clearTimeout(r.idle); r.idle = setTimeout(() => RT === r && stopVoice(r.mic ? "Voz pausada por inactividad." : ""), r.mic ? 120000 : 15000); }
+function idle(r) { clearTimeout(r.idle); r.idle = setTimeout(() => RT === r && stopVoice(r.mic ? "Voz pausada por inactividad." : ""), r.mic ? 300000 : 15000); }
 function respond(r) { if (r.active) r.pending = true; else { r.active = true; emit(r, { type: "response.create" }); } }
 async function onEvent(r, ev) {
   if (RT !== r) return;
@@ -757,8 +757,8 @@ async function trialEvent(r, ev) {
 }
 /** Abre la sesión de voz. Con micrófono es conversación; sin micrófono, solo lectura. */
 async function startVoice(withMic) {
-  if (await fresh()) throw new Error("Actualizando la voz…");
-  stopVoice(); REC?.stop();
+  const t0 = performance.now();
+  stopVoice(); REC?.stop(); status("Conectando la voz…");
   const r = { usage: { input_audio: 0, input_text: 0, cached: 0, output_audio: 0, output_text: 0 }, audio: new Audio() };
   if (withMic) r.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   try {
@@ -790,9 +790,19 @@ async function startVoice(withMic) {
   r.max = setTimeout(() => RT === r && stopVoice("La sesión de voz llegó a 10 minutos."), 600000);
   // El consumo se informa cada minuto: si la pestaña se cierra, ya quedó registrado.
   r.tick = setInterval(() => RT === r && api("/app/voice/usage", "POST", { id: r.id, seconds: (Date.now() - r.start) / 1000, ...r.usage }).catch(() => {}), 60000);
-  r.pc.onconnectionstatechange = () => RT === r && ["failed", "disconnected"].includes(r.pc.connectionState) && stopVoice("Se cortó la voz.");
+  timing(withMic ? "voz_conectar" : "voz_lectura", performance.now() - t0);
+  r.pc.onconnectionstatechange = () => keepAlive(r);
   return r;
 }
+/** Un microcorte se recupera solo: recién se cierra si falla o no vuelve en 8 segundos. */
+function keepAlive(r) {
+  const s = r.pc.connectionState; clearTimeout(r.lost);
+  if (RT !== r) return;
+  if (s === "failed") { timing("voz_error", 0, "failed"); stopVoice("Se cortó la voz."); }
+  else if (s === "disconnected") { status("Reconectando…"); r.lost = setTimeout(() => { if (RT === r && r.pc.connectionState !== "connected") { timing("voz_error", 8000, "disconnected"); stopVoice("Se cortó la voz."); } }, 8000); }
+  else if (s === "connected" && r.mic) status("Manos libres: hablá cuando quieras.");
+}
+function timing(step, ms, detail = "") { if (!TRIAL && S) api("/app/timing", "POST", { step, ms, detail }).catch(() => {}); }
 async function readAloud(text) {
   if (RT?.speaking) { if (RT.mic) { emit(RT, { type: "response.cancel" }); emit(RT, { type: "output_audio_buffer.clear" }); } else stopVoice(); return; }
   speak(RT ?? await startVoice(false), text);
@@ -1237,7 +1247,7 @@ const documentsCard = () => card("Documentos", S.accounts?.google_drive ?? "", S
   el("div", "acts", el("span", "", d.nombre), btn("pill", "Abrir", () => open(d.enlace, "_blank", "noopener")))) : [el("div", "muted", "Pedime un documento y lo guardo en tu Drive.")], "");
 const sheetCard = () => card("Google Sheets", "", S.sheet ? sheetInfo(S.sheet) : [el("div", "muted", "Todavía no se sincronizó ninguna planilla.")], "");
 function aiNode(m, i) {
-  const n = el("div", "ai", el("p", "", m.content), ...(m.done ?? []).map((d) => el("div", "muted", d)));
+  const n = el("div", "ai", rich(m.content), ...(m.done ?? []).map((d) => el("div", "muted", d)));
   const last = i === MSGS.length - 1;
   n.append(el("div", "tools",
     icon("copy", "Copiar", () => copy(m.content)),
@@ -1251,7 +1261,19 @@ function aiNode(m, i) {
   return n;
 }
 const EXTRA = []; // vistas abiertas desde el menú (no se guardan)
-const plain = (m) => { const n = el("div", "ai", el("p", "", m.content)); if (m.actions) n.append(el("div", "tools", ...m.actions.map(([t, fn]) => btn("pill", t, fn)))); (m.show ?? []).forEach((v) => { const c = v.startsWith("connect:") ? connectCard(v.slice(8)) : null; if (c) n.append(c); }); return n; };
+/** Las direcciones web se muestran como botón, nunca como texto largo. */
+function rich(text) {
+  const p = el("p", ""), parts = String(text).split(/(?:\[([^\]]{1,80})\]\()?(https:\/\/[^\s)\]]+?)\)?(?=[.,;:]?(?:\s|$))/);
+  for (let i = 0; i < parts.length; i += 3) {
+    p.append(parts[i] ?? "");
+    const url = parts[i + 2]; if (!url) continue;
+    let host = ""; try { host = new URL(url).hostname; } catch { p.append(url); continue; }
+    const a = el("a", "pill", /^(docs|drive|sheets)\.google\.com$/.test(host) ? (LANG === "en" ? "Open" : "Abrir") : (LANG === "en" ? "Open " : "Abrir ") + host);
+    a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; p.append(a);
+  }
+  return p;
+}
+const plain = (m) => { const n = el("div", "ai", rich(m.content)); if (m.actions) n.append(el("div", "tools", ...m.actions.map(([t, fn]) => btn("pill", t, fn)))); (m.show ?? []).forEach((v) => { const c = v.startsWith("connect:") ? connectCard(v.slice(8)) : null; if (c) n.append(c); }); return n; };
 /* ── Conexiones: elegir la cuenta, ver cuál quedó, verificar y resolver. Vale para cualquier aplicación. ── */
 const LABEL = { gmail: "Gmail", google_calendar: "Google Calendar", google_sheets: "Google Sheets", google_drive: "Google Drive", instagram: "Instagram", google: "Google", whatsapp: "WhatsApp" };
 /** AIRA dice una cosa, con sus botones; si la voz está abierta, además la dice en voz alta. */
@@ -1259,7 +1281,7 @@ function guide(content, actions = []) {
   EXTRA.length = 0; MSGS = [...MSGS.filter((m) => !m.guide), { role: "assistant", content, actions, local: true, guide: true }]; rerender();
   if (RT) emit(RT, { type: "response.create", response: { instructions: (LANG === "en" ? "Say only: " : "Decí solamente: ") + content } });
 }
-const connect = async (channel) => { try { location.assign((await api(`/connect/${channel}`, "POST")).url); } catch (e) { trouble("connector_not_configured", channel); } };
+const connect = async (channel) => { try { toast(LANG === "en" ? "Opening the authorization…" : "Abriendo la autorización…"); try { sessionStorage.setItem("t_oauth", String(Date.now())); } catch {} location.assign((await api(`/connect/${channel}`, "POST")).url); } catch (e) { trouble("connector_not_configured", channel); } };
 async function trouble(code, channel) {
   const en = LANG === "en", h = await api("/app/connect/help", "POST", { code, channel, lang: LANG }).catch(() => ({ text: en ? "Let's try again." : "Probemos otra vez.", actions: ["retry"] }));
   const to = ["instagram", "google_drive"].includes(channel) ? channel : "google";
@@ -1279,6 +1301,7 @@ async function askConfirm(id) {
     } catch { trouble("account_in_use", p.channel); }
   };
   if (p.conflict && !p.conflict.canMove) { await api("/app/connect/cancel", "POST", { id }); return trouble("account_in_use", p.channel); }
+  if (!p.conflict && p.channel !== "instagram" && !p.apps.some((a) => S.connections.includes(a))) return yes(false)();
   if (p.conflict) return guide(en ? `${p.identity} is connected to another organization of yours. Shall I bring it to ${org}?` : `${p.identity} está en otra organización tuya. ¿La traigo a ${org}?`, [[en ? "Bring it here" : "Traerla acá", yes(true)], other, cancel]);
   guide(en ? `You are linking ${p.identity} (${apps}) to ${org}. Confirm?` : `Vas a vincular ${p.identity} (${apps}) a ${org}. ¿Confirmás?`, [[en ? "Confirm" : "Confirmar", yes(false)], other, cancel]);
 }
@@ -1400,11 +1423,17 @@ function chips() {
 }
 const WORDS = [["aira", "aira|inicio|home"], ["agenda", "agenda|calendario|turnos|calendar|appointments"], ["patients", "clientes|pacientes|fichas|clients|patients"], ["messages", "mensajes|bandeja|messages|inbox"],
   ["sales", "ventas|sales"], ["tasks", "seguimientos?|tareas|follow.?ups?|tasks"], ["automations", "automatizacion(es)?|automations?"], ["reports", "informes|reportes|reports"], ["connectors", "conexiones|conectores|connections|connectors"], ["settings", "configuracion|ajustes|settings"]];
-const CHANNELS = { whatsapp: /whats ?app|wpp/, instagram: /instagram|\binsta\b/, messenger: /messenger/, gmail: /gmail|correo|email/, google_calendar: /google calendar/, google_sheets: /sheets|planilla|spreadsheet/ };
+const CHANNELS = { whatsapp: /whats ?app|wpp/, instagram: /instagram|\binsta\b/, messenger: /messenger/, gmail: /gmail|correo|email/, google_calendar: /calendar|calendario de google|google calendario/, google_sheets: /sheets|planilla|spreadsheet/, google_drive: /\bdrive\b/, outlook: /outlook/, calendly: /calendly/, fresha: /fresha/, booksy: /booksy/, mindbody: /mindbody/, hubspot: /hubspot/, kommo: /kommo/, zoho: /zoho/, pipedrive: /pipedrive/, salesforce: /salesforce/, excel: /\bexcel\b/, onedrive: /one ?drive/ };
 const fold = (t) => t.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/[¿?¡!.,]/g, " ").replace(/\s+/g, " ").trim();
 /** Devuelve lo que la persona pidió ver o conectar, solo cuando la frase es una orden clara. */
 function order(text) {
   const t = fold(text).replace(/^(aira |hola |por favor |please )+/, "").replace(/ (por favor|please)$/, "");
+  if (t.split(" ").length > 16) return null;
+  // Nombrar una aplicación junto a "conectar" muestra su tarjeta, sin pasar por el modelo ni por el catálogo.
+  if (/\b(conect|conectes|vincul|connect|link)\w*/.test(t) && !/\b(no|not|descon\w*|desvincul\w*|disconnect)\b/.test(t)) {
+    const named = Object.entries(CHANNELS).filter(([, re]) => re.test(t)).map(([k]) => k);
+    if (named.length) return { apps: named };
+  }
   if (t.split(" ").length > 10) return null;
   if (/^((quiero|quisiera|necesito|i want to|i need to) )?(conectar?|conecta(me)?|vincular?|vincula(me)?|connect|link)\b/.test(t)) {
     const apps = Object.entries(CHANNELS).filter(([, re]) => re.test(t)).map(([k]) => k);
@@ -1449,7 +1478,9 @@ async function ask({ text = "", regenerate = false, voz = false }) {
       MSGS = [...before, { role: "user", content: text }, { role: "assistant", content: out.say, show: out.show, local: true }]; rerender(); toEnd(); keepTrial();
       return out.say;
     }
+    const t0 = performance.now();
     const r = await api("/app/chat", "POST", { text, regenerate, lang: LANG, voz: voz || !!RT?.mic, attachments: files, conversation_id: CONV, now, tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
+    timing(voz || RT?.mic ? "respuesta_voz" : "respuesta_texto", performance.now() - t0);
     CONV = r.conversation_id; MSGS = r.messages; await refresh(); if (TRIAL) navigation(); rerender(); toEnd();
     (MSGS.at(-1).show ?? []).filter((v) => v.startsWith("export:")).forEach((v) => download(v.slice(7)));
     return MSGS.at(-1).content;
@@ -1487,7 +1518,7 @@ if (window.RTCPeerConnection && navigator.mediaDevices?.getUserMedia) {
     if (RT?.mic) return stopVoice();
     setDict(false); $("voice").disabled = true;
     try { await startVoice(true); paintMic(); $("voice").setAttribute("aria-pressed", true); status("Manos libres: hablá cuando quieras. Voz generada por IA · usá datos ficticios."); }
-    catch (e) { toast(e.name === "NotAllowedError" ? "Permití el micrófono para conversar por voz." : e.message); }
+    catch (e) { timing("voz_error", 0, `${e.name}: ${e.message}`); toast(e.name === "NotAllowedError" ? "Permití el micrófono para conversar por voz." : e.message); }
     finally { $("voice").disabled = false; }
   };
 }
@@ -1544,7 +1575,7 @@ $("shade").onclick = () => { drawer("nav", false); drawer("aside", false); };
 addEventListener("keydown", (e) => { if (e.key === "Escape" && narrow()) $("shade").onclick(); });
 const scrolled = () => ($("down").hidden = $("log").scrollHeight - $("log").scrollTop - $("log").clientHeight < 120);
 $("log").onscroll = scrolled; $("down").onclick = toEnd;
-$("out").onclick = async () => { await sb.auth.signOut(); location.replace("../"); };
+$("out").onclick = async () => { try { localStorage.removeItem("aira_org"); } catch {} await sb.auth.signOut(); location.replace("../"); };
 function trialChrome() {
   $("out").onclick = () => location.assign("../?plan=basic"); $("out").title = "Crear mi cuenta"; $("out").setAttribute("aria-label", "Crear mi cuenta");
   const en = LANG === "en", hint = $("hint"); hint.className = "muted legal";
@@ -1558,6 +1589,13 @@ function trialChrome() {
 (async () => {
   try {
     if (await fresh()) return;
+    if (TRIAL && !location.hash.startsWith("#guardado=")) {
+      const { data } = await sb.auth.getSession();
+      if (data.session) { // quien ya tiene su cuenta activa entra a su cuenta, no a la prueba
+        const r = await fetch(`${URL_}/functions/v1/aira-pro/me`, { headers: { apikey: KEY, Authorization: `Bearer ${data.session.access_token}` } }).catch(() => null);
+        if (r?.ok && (await r.json()).active) return location.replace("./");
+      }
+    }
     if (TRIAL) { AiraTrial.lang = LANG; AiraTrial.reset(); DEMO = true; $("voice").hidden = true; $("attach").hidden = true; }
     else {
       const me = await api("/me");
@@ -1578,6 +1616,8 @@ function trialChrome() {
       if (q.get("confirmar")) askConfirm(q.get("confirmar")); else trouble(q.get("motivo") ?? "", q.get("de") ?? "google");
     }
     rerender(); ready();
+    if (!TRIAL) { timing("carga", performance.now());
+      try { const t = Number(sessionStorage.getItem("t_oauth")); sessionStorage.removeItem("t_oauth"); if (t) timing("vuelta_autorizacion", Date.now() - t); } catch {} }
     const pull = async () => { if (TRIAL || document.hidden || BUSY || !S.connections.length) return; try { if ((await api("/app/sync", "POST")).nuevos) { await refresh(); rerender(); } } catch {} };
     pull(); setInterval(pull, 180000);
   } catch (e) { toast(e.message); }
