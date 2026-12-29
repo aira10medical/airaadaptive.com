@@ -64,6 +64,7 @@ window.AiraTrial = (function () {
     if (m) return { name: "guardar_cliente", args: { nombre: m[1].trim(), nota: (m[2] || "").trim() } };
     m = String(text).match(/(?:agend[aá]r?|reserv[aá]r?|book)\s+(?:(?:un turno|an appointment)\s+)?(?:(?:a|para|for)\s+)?([^,.:]{2,60})/i);
     if (m) return { name: "agendar_demo", args: { nombre: m[1].trim() } };
+    if (/\b(precios?|planes|plan|suscri\w+|cuanto (sale|cuesta|vale)|cobr\w+|pag(o|os|ar)|gratis|soporte|price|pricing|subscri\w+|how much|support|free)\b/.test(t)) return { name: "consultar_planes", args: {} };
     return null;
   }
 
