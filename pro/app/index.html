@@ -166,7 +166,7 @@ nav.mini{width:58px} nav.mini .navbtn{justify-content:center;padding:9px 0} nav.
 <dialog id="panel" class="small"></dialog>
 <input id="sheet" type="file" accept=".xlsx,.csv" hidden>
 <div id="toast" role="status" hidden></div>
-<script src="trial.js?v=5"></script>
+<script src="trial.js?v=6"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 const URL_ = "https://xdofwnncvhgdcsxlslci.supabase.co", KEY = "sb_publishable_nw9_aFTrH39QTL7Qcy6wgA_myxCRuF7";
@@ -527,7 +527,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2026-12-29.1"; // subir en cada publicación
+const VERSION = "2026-12-29.2"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   if (TRIAL) return false;
   try {
@@ -691,17 +691,18 @@ function trialSession(r) {
   if (mic) mic.enabled = false; // mientras AIRA habla no se escucha a sí misma
   RT = r; paintMic();
   emit(r, { type: "session.update", session: { type: "realtime",
-    instructions: (LANG === "en" ? "Speak English. " : "Hablá en español rioplatense. ") + "You are AIRA, an operational assistant. You speak in first person, warm and resolute, one or two short sentences per turn, at most one question, then you wait. When the person asks to see, open or connect something, call the tool immediately and confirm in one sentence; never explain how it could be built and never offer to write button texts. When they tell you what their business does, call adaptar_negocio. This is a demonstration with fictitious data. You can add, edit and export the fictitious records with your tools: never say you cannot export or handle data. Say every demo action is simulated, never claim a real message was sent or a real channel connected. Lead with benefits; do not bring up limits or plans unless asked. Never invent features, results or prices.",
+    instructions: (LANG === "en" ? "Speak English. " : "Hablá en español rioplatense. ") + "You are AIRA, an operational assistant. You speak in first person, warm and resolute, one or two short sentences per turn, at most one question, then you wait. When the person asks to see, open or connect something, call the tool immediately and confirm in one sentence; never explain how it could be built and never offer to write button texts. When they tell you what their business does, call adaptar_negocio. This is a demonstration with fictitious data. You can add, edit and export the fictitious records with your tools: never say you cannot export or handle data. Say every demo action is simulated, never claim a real message was sent or a real channel connected. Lead with benefits; do not bring up limits or plans unless asked. For anything about plans, prices, payments or support call consultar_planes and answer only with it. Never invent features, results or prices.",
     tools: [tool("abrir_modulo", "Abre un módulo de la aplicación.", { modulo: { type: "string", enum: Object.keys(MODULES_ES) } }, ["modulo"]),
       tool("mostrar_conexiones", "Muestra los botones y el estado real de las aplicaciones pedidas.", { apps: { type: "array", items: { type: "string", enum: APPS.map((a) => a[0]) } } }, ["apps"]),
       tool("adaptar_negocio", "Adapta la demostración a la actividad de la persona.", { actividad: text_, nombre: text_ }, ["actividad"]),
       tool("agendar_demo", "Agrega un turno de demostración y muestra la agenda.", { nombre: text_, cuando: { type: "string", description: "ISO 8601" } }, ["nombre"]),
       tool("preparar_mensaje_demo", "Prepara un borrador de mensaje de demostración para aprobar.", { nombre: text_, texto: text_ }, ["texto"]),
       tool("guardar_cliente", "Crea o actualiza una ficha ficticia de demostración.", { nombre: text_, nota: text_ }, ["nombre"]),
+      tool("consultar_planes", "Planes, precios, medios de pago, período gratuito y soporte vigentes.", {}),
       tool("exportar_datos", "Descarga un CSV con los datos ficticios de la demostración.", { que: { type: "string", enum: ["fichas", "agenda", "mensajes"] } }, ["que"])],
     max_output_tokens: 600, audio: { input: { turn_detection: { type: "semantic_vad", eagerness: "low", create_response: true, interrupt_response: false } } } } });
   emit(r, { type: "response.create", response: { instructions: LANG === "en" ? "Say only: Hi, I'm AIRA. Shall we talk?" : "Decí solamente: Hola, soy AIRA. ¿Hablamos?" } });
-  if (r.limit) r.max = setTimeout(() => RT === r && stopVoice("Gracias por conversar. Cuando quieras, seguimos."), r.limit * 1000);
+  if (r.limit) r.max = setTimeout(() => { if (RT !== r) return; stopVoice("Gracias por conversar. Cuando quieras, seguimos."); offer(); }, r.limit * 1000);
   r.pc.onconnectionstatechange = () => RT === r && ["failed", "disconnected"].includes(r.pc.connectionState) && stopVoice("Se cortó la voz.");
   return r;
 }
@@ -953,13 +954,48 @@ async function download(que) {
   } catch (e) { toast(e.message); }
 }
 const exportCard = (que) => el("div", "send", btn("pill", "Descargar archivo", () => download(que)));
+/** Plan por el que entró la persona (enlace o página de origen). No impone nada: solo adapta y ofrece. */
+const PLAN = (() => {
+  const q = new URLSearchParams(location.search).get("plan");
+  try { if (["basic", "pro", "medical"].includes(q)) localStorage.setItem("aira_plan", q); return localStorage.getItem("aira_plan"); } catch { return q; }
+})();
+let OFFERED = false, TRIAL_INFO = {};
+function keepTrial() {
+  try { localStorage.setItem("aira_trial", JSON.stringify({ plan: PLAN, ...TRIAL_INFO, messages: MSGS.slice(-20).map((m) => ({ role: m.role, content: m.content })) })); } catch {}
+}
+/** Invitación cuando se termina el crédito: en pantalla, en el chat y, si hay voz, dicha por AIRA. Nunca cobra: solo lleva a elegir. */
+async function offer() {
+  if (OFFERED) return; OFFERED = true;
+  let p; try { p = (await AiraTrial.catalog()).plans.find((x) => x.tier === PLAN); } catch {}
+  const say = (p ? `Veo que te interesa ${p.name}. ` : "Tu crédito gratuito está por terminar. ") + "¿Te gustaría suscribirte o revisar nuestros planes para elegir el que más te convenga?";
+  const paths = [...(p ? [[`Contratar ${p.name}`, () => { keepTrial(); location.assign("../?plan=" + p.tier); }]] : []), ["Comparar planes", () => { keepTrial(); location.assign("../"); }]];
+  MSGS = [...MSGS, { role: "assistant", content: say, actions: paths, local: true }]; rerender(); toEnd(); keepTrial();
+  dialog("AIRA", [el("p", "", say), el("div", "send", ...paths.map(([t, fn]) => btn("pill solid", t, fn)))], () => {}, "Seguir mirando");
+  if (RT?.mic) emit(RT, { type: "response.create", response: { instructions: "Decí exactamente: " + say } });
+}
+/** Un turno de la prueba gratuita. Devuelve null si la conversación con créditos no está habilitada. */
+async function freeTurn(text, before) {
+  const r = await AiraTrial.free(text, before.map((m) => ({ role: m.role, content: m.content })), PLAN);
+  if (r.off) return null;
+  const mine = { role: "user", content: text };
+  if (r.exhausted) { MSGS = [...before, mine, { role: "assistant", content: "Por hoy llegamos al límite de la prueba gratuita.", local: true }]; rerender(); await offer(); return MSGS.at(-1).content; }
+  let say = r.reply; const show = [];
+  for (const a of r.actions) {
+    const out = await demoRun(a.name, a.args); show.push(...(out.show ?? []));
+    if (!say) say = out.say;
+  }
+  MSGS = [...before, mine, { role: "assistant", content: say || "Listo.", show, local: true }]; rerender(); toEnd(); keepTrial();
+  if (r.left <= Math.max(2, Math.ceil(r.total * 0.2))) await offer();
+  return say;
+}
 /** Acciones de la demostración: un solo ejecutor para lo que se pide por voz o por escrito. Todo es simulado. */
 async function demoRun(name, a) {
   if (name === "abrir_modulo") { await go(MODULES_ES[a.modulo] ?? "aira"); return { say: "Listo, ya está en pantalla." }; }
   if (name === "mostrar_conexiones") { showConnections(a.apps ?? []); return { say: "Son los botones de conexión. En la demostración no se conecta ningún canal." }; }
-  if (name === "adaptar_negocio") { await AiraTrial.adapt(a.nombre ? `Soy ${a.nombre}, ${a.actividad}` : a.actividad); await AiraTrial.adapt(a.actividad); await refresh(); navigation(); rerender(); return { say: `Interfaz adaptada. Menú: ${S.profile.side.join(", ")}.` }; }
+  if (name === "adaptar_negocio") { TRIAL_INFO = { business: a.actividad, name: a.nombre }; await AiraTrial.adapt(a.nombre ? `Soy ${a.nombre}, ${a.actividad}` : a.actividad); await AiraTrial.adapt(a.actividad); await refresh(); navigation(); rerender(); return { say: `Interfaz adaptada. Menú: ${S.profile.side.join(", ")}.` }; }
   if (name === "agendar_demo") { AiraTrial.add("turno", a); await refresh(); await go("agenda"); return { say: "Simulado: agregué un turno ficticio y la agenda está en pantalla." }; }
   if (name === "preparar_mensaje_demo") { AiraTrial.add("mensaje", a); await refresh(); await go("messages"); return { say: "Simulado: dejé el borrador en pantalla. No se envió nada." }; }
+  if (name === "consultar_planes") return { say: JSON.stringify((await AiraTrial.catalog()).info) };
   if (name === "guardar_cliente") { const r = AiraTrial.add("cliente", a); await refresh(); await go("patients"); return { say: `Simulado: ${r} la ficha ficticia de ${a.nombre}.` }; }
   if (name === "exportar_datos") { const que = ["fichas", "agenda", "mensajes"].includes(a.que) ? a.que : "fichas"; await download(que); return { say: `Simulado: descargué un archivo con datos ficticios de ${que}.`, show: ["export:" + que] }; }
   return { say: "Esa acción no está en la demostración." };
@@ -1318,10 +1354,11 @@ async function ask({ text = "", regenerate = false, voz = false }) {
   try {
     const off = -new Date().getTimezoneOffset(), pad = (n) => String(Math.floor(Math.abs(n))).padStart(2, "0");
     const now = new Date(Date.now() + off * 6e4).toISOString().slice(0, 19) + (off < 0 ? "-" : "+") + pad(off / 60) + ":" + pad(off % 60);
+    if (TRIAL) { const out = await freeTurn(text, before); if (out !== null) return out; }
     const demo = TRIAL && AiraTrial.intent(text);
     if (demo) {
       const out = await demoRun(demo.name, demo.args);
-      MSGS = [...before, { role: "user", content: text }, { role: "assistant", content: out.say, show: out.show, local: true }]; rerender(); toEnd();
+      MSGS = [...before, { role: "user", content: text }, { role: "assistant", content: out.say, show: out.show, local: true }]; rerender(); toEnd(); keepTrial();
       return out.say;
     }
     const r = await api("/app/chat", "POST", { text, regenerate, lang: LANG, voz: voz || !!RT?.mic, attachments: files, conversation_id: CONV, now, tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
@@ -1442,6 +1479,7 @@ function trialChrome() {
       if (HQ) APPS.unshift(["metricool", "Metricool", "Redes sociales", "Gestionado en Metricool"], ["tiktok", "TikTok @airaadaptive", "Redes sociales", "Gestionado en Metricool"]);
     }
     if (!narrow()) { drawer("nav", true); try { $("nav").classList.toggle("mini", localStorage.getItem("aira_nav") === "mini"); } catch {} }
+    if (!TRIAL) try { const t = JSON.parse(localStorage.getItem("aira_trial") ?? "null"); if (t?.messages?.length) await api("/app/trial-import", "POST", t); localStorage.removeItem("aira_trial"); } catch {}
     await refresh(); navigation();
     $("hello").hidden = TRIAL || !!(S.config.industry || S.config.practice_name);
     if (TRIAL) trialChrome();

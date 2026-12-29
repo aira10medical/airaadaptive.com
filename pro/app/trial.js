@@ -67,7 +67,22 @@ window.AiraTrial = (function () {
     return null;
   }
 
+  /** Conversación real con créditos. Devuelve {off:true} mientras no esté habilitada. */
+  async function free(text, history, plan) {
+    var r = await fetch(BASE + "/demo/chat", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: text, history: history, plan: plan, lang: en ? "en" : "es" }) });
+    var j = await r.json().catch(function () { return {}; });
+    if (r.status === 429) return { exhausted: j.error };
+    if (!r.ok) return { off: true };
+    return j;
+  }
+  async function catalog() {
+    var r = await fetch(BASE + "/plans"); return r.json();
+  }
+
   return {
+    free: free,
+    catalog: catalog,
     intent: intent,
     set lang(v) { en = v === "en"; },
     reset: function () { db = seed(profile(), ""); talk = {}; adapted = false; },
