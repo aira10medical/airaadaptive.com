@@ -70,10 +70,13 @@ window.AiraTrial = (function () {
 
   /** Conversación real con créditos. Devuelve {off:true} mientras no esté habilitada. */
   async function free(text, history, plan) {
+    var vid = "";
+    try { vid = localStorage.getItem("aira_vid") || crypto.randomUUID(); localStorage.setItem("aira_vid", vid); } catch (e) {}
+    if (/[\w.+-]+@[\w-]+\.\w{2,}|(?:\+?\d[\s().-]?){9,}/.test(text)) return { realData: true }; // no sale del navegador
     var r = await fetch(BASE + "/demo/chat", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: text, history: history, plan: plan, lang: en ? "en" : "es" }) });
+      body: JSON.stringify({ text: text, history: history, plan: plan, visitor: vid, lang: en ? "en" : "es" }) });
     var j = await r.json().catch(function () { return {}; });
-    if (r.status === 429) return { exhausted: j.error };
+    if (r.status === 429) return j.error === "free_credits_used" ? { exhausted: true } : { busy: true };
     if (!r.ok) return { off: true };
     return j;
   }
@@ -81,7 +84,12 @@ window.AiraTrial = (function () {
     var r = await fetch(BASE + "/plans"); return r.json();
   }
 
+  function track(event, plan) {
+    fetch(BASE + "/demo/event", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ event: event, plan: plan }), keepalive: true }).catch(function () {});
+  }
+
   return {
+    track: track,
     free: free,
     catalog: catalog,
     intent: intent,
