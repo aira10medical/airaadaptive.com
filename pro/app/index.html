@@ -586,7 +586,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2026-12-30.11"; // subir en cada publicación
+const VERSION = "2026-12-30.12"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   if (TRIAL) return false;
   try {
@@ -1494,9 +1494,10 @@ function clinicalCard(b64) {
   return node;
 }
 function assessmentCard(id) {
+  const kept = CLIN_NODE.get(id); if (kept) return kept; // una sola tarjeta por informe
   const box = el("div", "", el("div", "muted", "Cargando…"));
   api("/app/clinical/report", "POST", { id }).then((r) => box.replaceChildren(...reportNodes(r.report))).catch((e) => box.replaceChildren(el("div", "muted", e.message)));
-  return card("Informe clínico", "AIRA Medical", [box], "");
+  const node = card("Informe clínico", "AIRA Medical", [box], ""); CLIN_NODE.set(id, node); return node;
 }
 function only(v, group) {
   const [kind, list] = [v.slice(0, v.indexOf(":")), v.slice(v.indexOf(":") + 1).split(",")];
