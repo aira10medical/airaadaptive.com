@@ -413,6 +413,10 @@ Buscar aplicación|Search apps
 Abrir planilla|Open spreadsheet
 Todavía no se sincronizó ninguna planilla.|No spreadsheet synced yet.
 Sincronizar con Google Sheets|Sync with Google Sheets
+ Declaro que tengo autorización para tratar estos datos, o que son ficticios.| I declare that I am authorised to process this data, or that it is fictitious.
+Marcá la declaración para importar.|Tick the declaration to import.
+Esa persona pidió la baja: no se envía.|That person opted out: nothing is sent.
+Falta tu declaración de autorización para importar.|Your authorisation declaration is needed to import.
 Dirección de la planilla (vacío: la ya vinculada, o AIRA crea una). Encabezados en la primera fila de la primera hoja.|Spreadsheet address (empty: the linked one, or AIRA creates one). Headers on the first row of the first tab.
 Sincronizando…|Syncing…
 La planilla supera los 4 MB.|The spreadsheet exceeds 4 MB.
@@ -551,7 +555,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2026-12-30.2"; // subir en cada publicación
+const VERSION = "2026-12-30.3"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   if (TRIAL) return false;
   try {
@@ -567,6 +571,7 @@ const ERR = { pro_required: "Esta función requiere un plan activo.", monthly_li
   voice_failed: "La voz no está disponible ahora.", voice_pending_privacy: "La voz todavía no está habilitada para datos reales.",
   bad_attachment: "Adjunto no admitido: imagen, PDF o texto, hasta 4 MB en total.",
   missing_name_column: "La primera fila de la planilla necesita una columna “Nombre”.", empty_sheet: "La planilla no tiene filas para importar.",
+  contact_opted_out: "Esa persona pidió la baja: no se envía.", import_consent_required: "Falta tu declaración de autorización para importar.",
   bad_sheet_url: "Pegá la dirección completa de la planilla de Google.", not_connected: "Primero conectá esa aplicación.",
   has_appointments: "Tiene turnos reservados: anulalos antes de eliminar la ficha.", not_found: "No encontré ese registro.", calendar_too_large: "No pude leer todo tu calendario." };
 const ICONS = {
@@ -1076,10 +1081,21 @@ async function readSheet(file) {
     return Array.from(out, (x) => x ?? "");
   });
 }
+const DECLARATION_NEEDED = "Marcá la declaración para importar.";
+/** La declaración la marca la persona; el servidor la guarda con su usuario y la fecha. */
+function declarationBox() {
+  const box = el("input"); box.type = "checkbox";
+  return [el("label", "", box, " Declaro que tengo autorización para tratar estos datos, o que son ficticios."), box];
+}
 async function imported(r) { toast(`${r.added} fichas nuevas · ${r.updated} actualizadas · ${r.skipped} sin cambios.`); await refresh(); rerender(); }
 $("sheet").onchange = async () => {
   const f = $("sheet").files[0]; $("sheet").value = "";
-  if (f) try { await imported(await api("/app/import", "POST", { rows: await readSheet(f) })); } catch (e) { toast(e.message); }
+  if (!f) return;
+  const [agree, ok] = declarationBox();
+  dialog("Importar " + f.name, [el("div", "fields", agree)], async () => {
+    if (!ok.checked) return toast(DECLARATION_NEEDED);
+    try { await imported(await api("/app/import", "POST", { rows: await readSheet(f), declaro: true })); } catch (e) { toast(e.message); }
+  }, "Importar");
 };
 /** Descarga el archivo que generó el motor: la misma salida para texto, voz y demostración. */
 async function download(que) {
@@ -1204,9 +1220,11 @@ function field(label, value, options) {
 }
 function sheetDialog() {
   const [l, i] = field("Dirección de la planilla (vacío: la ya vinculada, o AIRA crea una). Encabezados en la primera fila de la primera hoja.", "");
-  dialog("Sincronizar con Google Sheets", [el("div", "fields", l)], async () => {
+  const [agree, ok] = declarationBox();
+  dialog("Sincronizar con Google Sheets", [el("div", "fields", l, agree)], async () => {
+    if (!ok.checked) return toast(DECLARATION_NEEDED);
     toast("Sincronizando…");
-    const r = await api("/app/sheets/sync", "POST", { sheet_url: i.value.trim() || undefined });
+    const r = await api("/app/sheets/sync", "POST", { sheet_url: i.value.trim() || undefined, declaro: ok.checked });
     toast(`${r.imported} importadas · ${r.exported} exportadas. “${r.title}” sincronizada.`); await refresh(); rerender();
   }, "Sincronizar");
 }
@@ -1585,7 +1603,7 @@ async function ask({ text = "", regenerate = false, voz = false }) {
       return out.say;
     }
     const t0 = performance.now();
-    const r = await api("/app/chat", "POST", { text, regenerate, lang: LANG, voz: voz || !!RT?.mic, attachments: files, conversation_id: CONV, now, tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
+    const r = await api("/app/chat", "POST", { text, regenerate, lang: LANG, voz: voz || !!RT?.mic, transcrito: !!voz, attachments: files, conversation_id: CONV, now, tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
     timing(voz || RT?.mic ? "respuesta_voz" : "respuesta_texto", performance.now() - t0);
     CONV = r.conversation_id; MSGS = r.messages; rerender(); toEnd(); // la respuesta se ve y se oye apenas llega
     refresh().then(() => { if (TRIAL) navigation(); rerender(); toEnd(); }).catch(() => {});
