@@ -144,7 +144,7 @@ body.calling #mic,body.calling #voice,body.calling #hint{display:none!important}
       <div id="files"></div>
       <div id="line">
         <button class="ico" id="attach" type="button" data-i="plus" aria-label="Adjuntar imagen, PDF o texto" title="Adjuntar"></button>
-        <input id="file" type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,text/plain" hidden>
+        <input id="file" type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,text/plain,.csv,.xlsx" hidden>
         <textarea id="text" rows="1" placeholder="Preguntale a AIRA" aria-label="Mensaje para AIRA" maxlength="2000"></textarea>
         <button class="ico" id="mic" type="button" data-i="mic" aria-label="Dictar" title="Dictar" aria-pressed="false" hidden></button>
         <button class="ico" id="voice" type="button" data-i="wave" aria-label="Conversación por voz" title="Conversación por voz" aria-pressed="false" hidden></button>
@@ -285,6 +285,15 @@ Te escucho · tocá las ondas para finalizar|Listening · tap the waves to end
 Silenciar|Mute
 Activar micrófono|Unmute
 Finalizar|End
+Destinatario y asunto|Recipient and subject
+Cuerpo · enviado|Body · sent
+Cuerpo del correo · sin enviar|Email body · not sent
+Descartar|Discard
+Borrador descartado.|Draft discarded.
+Enviado|Sent
+Recibido|Received
+Abrir en Google Calendar|Open in Google Calendar
+Comunicaciones|Messages
 Conectando la voz…|Connecting…
 Micrófono silenciado.|Microphone muted.
 Te escucho · tocá para apagar el micrófono|Listening · tap to turn the microphone off
@@ -542,7 +551,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2026-12-29.14"; // subir en cada publicación
+const VERSION = "2026-12-30.1"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   if (TRIAL) return false;
   try {
@@ -697,7 +706,9 @@ async function onEvent(r, ev) {
   if (RT !== r) return;
   if (TRIAL && await trialEvent(r, ev)) return;
   if (ev.type === "conversation.item.input_audio_transcription.completed") return void r.heard?.(String(ev.transcript ?? "").trim());
-  if (ev.type === "input_audio_buffer.speech_started") { idle(r); status("Te escucho…"); }
+  if (ev.type === "input_audio_buffer.speech_started") { r.heardAt = Date.now(); idle(r); status("Te escucho…");
+    if (r.barge && r.speaking) r.cut = setTimeout(() => { if (RT !== r || !r.speaking) return; if (r.active) emit(r, { type: "response.cancel" }); emit(r, { type: "output_audio_buffer.clear" }); }, r.barge); }
+  else if (ev.type === "input_audio_buffer.speech_stopped") clearTimeout(r.cut); // un clic o un ruido corto no interrumpe
   else if (ev.type === "output_audio_buffer.started") { r.speaking = true; clearTimeout(r.idle); if (r.mic) status("AIRA está hablando. Podés interrumpirla."); }
   else if (ev.type === "output_audio_buffer.stopped" || ev.type === "output_audio_buffer.cleared") { r.speaking = false; idle(r); if (r.mic) status(ready_(r)); else stopVoice(); }
   else if (ev.type === "response.created") r.active = true;
@@ -788,7 +799,7 @@ async function startVoice(withMic) {
   }
   try {
     status("Conectando la voz…");
-    const t = await session;
+    const t = await session, tToken = performance.now();
     r.id = t.id; r.start = Date.now(); r.audio.autoplay = true; r.pc = new RTCPeerConnection();
     r.pc.ontrack = (e) => (r.audio.srcObject = e.streams[0]);
     const audio = r.pc.addTransceiver("audio", { direction: withMic ? "sendrecv" : "recvonly" });
@@ -804,21 +815,33 @@ async function startVoice(withMic) {
       if (!a.ok) throw new Error("No se pudo conectar la voz.");
       await r.pc.setRemoteDescription({ type: "answer", sdp: await a.text() });
     }
+    const tSdp = performance.now();
     await opened; await attached;
+    r.steps = `permiso ${Math.round(tToken - t0)} · enlace ${Math.round(tSdp - tToken)} · canal ${Math.round(performance.now() - tSdp)}`;
     const rt = { type: "realtime" };
     if (TRIAL) return trialSession(r);
     if (withMic === "alta") { // durante el alta no responde sola: transcribe y lee la pregunta del motor
       r.heard = hear;
       rt.audio = { input: { transcription: { model: "gpt-transcribe", languages: ["es", "en"] }, turn_detection: { type: "semantic_vad", create_response: false, interrupt_response: true } } };
-    } else if (S && (S.config.onboarded || S.profile.industry !== "medicina")) rt.instructions = voiceContext(); // consultorios previos: sin cambios
-    if (withMic === true) rt.audio = { input: { turn_detection: { type: "semantic_vad", create_response: true, interrupt_response: true } } }; // se puede interrumpir
+    } else if (S) rt.instructions = voiceContext(); // la misma AIRA del chat, en todos los negocios
+    if (withMic === true) {
+      // Menos sensible a ruidos cortos; la interrupción la decide la app solo si la voz se sostiene.
+      rt.audio = { input: { turn_detection: { type: "server_vad", threshold: 0.7, prefix_padding_ms: 300, silence_duration_ms: 700, create_response: true, interrupt_response: false } } };
+      rt.tools = [{ type: "function", name: "consultar_aira", description: "La inteligencia de AIRA: consulta y ejecuta todo (correos, agenda, fichas, documentos, planillas, historial, conexiones y qué se puede hacer).",
+        parameters: { type: "object", properties: { pedido: { type: "string", description: "Las palabras textuales de la persona, en primera persona, sin resumir ni reinterpretar." } }, required: ["pedido"] } }];
+      r.barge = 350;
+    }
     if (rt.audio || rt.instructions) emit(r, { type: "session.update", session: rt });
+    if (withMic === true && MSGS.length) emit(r, { type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text",
+      text: "Contexto de lo ya conversado. No saludes ni respondas a esto:\n" + MSGS.slice(-8).map((m) => `${m.role === "user" ? "Persona" : "AIRA"}: ${String(m.content).slice(0, 400)}`).join("\n") }] } });
   } catch (e) { listening?.then((m) => m.getTracks().forEach((t) => t.stop())).catch(() => {}); r.pc?.close(); status(); throw e; }
   RT = r; idle(r);
-  r.max = setTimeout(() => RT === r && stopVoice("La sesión de voz llegó a 10 minutos."), 600000);
+  r.max = setTimeout(() => { if (RT !== r) return;
+    if (r.mic && !r.muted && !r.heard && Date.now() - (r.heardAt ?? 0) < 60000 && Date.now() - RENEWED > 1200000) { RENEWED = Date.now(); timing("voz_renovada", 600000); stopVoice(); talk(); }
+    else stopVoice("La sesión de voz llegó a 10 minutos."); }, 600000);
   // El consumo se informa cada minuto: si la pestaña se cierra, ya quedó registrado.
   r.tick = setInterval(() => RT === r && api("/app/voice/usage", "POST", { id: r.id, seconds: (Date.now() - r.start) / 1000, ...r.usage }).catch(() => {}), 60000);
-  timing(withMic ? "voz_conectar" : "voz_lectura", performance.now() - t0);
+  timing(withMic ? "voz_conectar" : "voz_lectura", performance.now() - t0, r.steps);
   r.pc.onconnectionstatechange = () => keepAlive(r);
   return r;
 }
@@ -830,7 +853,7 @@ function keepAlive(r) {
   else if (s === "disconnected") { status("Reconectando…"); r.lost = setTimeout(() => { if (RT === r && r.pc.connectionState !== "connected") reconnect(r, 8000, s); }, 8000); }
   else if (s === "connected" && r.mic) status(ready_(r));
 }
-let RECONNECTED = 0;
+let RECONNECTED = 0, RENEWED = 0;
 /** Vuelve a abrir la conversación una vez por minuto; las lecturas y el alta solo avisan. */
 function reconnect(r, ms, why) {
   const again = !!r.mic && !r.heard && !TRIAL && Date.now() - RECONNECTED > 60000;
@@ -875,7 +898,7 @@ function utter(r, text) {
     instructions: `You are AIRA, a warm, natural female voice. Your only task is to speak the line below aloud, exactly as written, in its own language. It is your own line, not a question addressed to you: never answer it, never add or change words. If it is Spanish, use a Rioplatense accent.\nLine: «${text}»` } });
 }
 /** Contexto de voz del rubro, con el idioma de la interfaz. */
-const voiceContext = () => S.profile.voice + (LANG === "en" ? " The person uses the app in English: always speak and answer in English, translating what the tools return." : "");
+const voiceContext = () => (S.voice_instructions ?? S.profile.voice) + (LANG === "en" ? " The person uses the app in English: always speak and answer in English, translating what the tools return." : "");
 const reader = (get) => icon("speak", "Leer en voz alta", () => readAloud(get()));
 addEventListener("pagehide", () => stopVoice());
 
@@ -890,27 +913,40 @@ function row(key, ic, name, meta, why, tag, tagCls, content, group) {
 function card(title, count, rows, empty) {
   return el("div", "card", el("header", "", el("strong", "", title), el("span", "sp"), el("span", "muted", count)), ...(rows.length ? rows : [el("div", "muted", empty)]));
 }
+/** Comunicaciones de una ficha: por su correo o su nombre. */
+function commsOf(p) {
+  const mail = String(p.contact ?? "").match(/[^\s@<>,;/]+@[^\s@<>,;/]+\.[A-Za-z]{2,}/)?.[0]?.toLowerCase();
+  const list = S.messages.filter((m) => m.sender === p.name || (mail && String(m.body).toLowerCase().startsWith("para: " + mail)));
+  return list.length ? [el("div", "muted", "Comunicaciones"), ...list.map((m) => el("p", "", `${m.channel} · ${String(m.body).match(/^Asunto: (.*)$/m)?.[1] ?? m.body.slice(0, 60)} · ${m.status === "aprobado" ? "Enviado" : m.status === "borrador" ? "Borrador" : "Recibido"}`))] : [];
+}
+function calendarLink(a) {
+  if (!a.google_event_id || !S.calendar_account) return [];
+  const eid = btoa(`${a.google_event_id} ${S.calendar_account}`).replace(/=+$/, "");
+  return [el("div", "send", btn("pill", "Abrir en Google Calendar", () => open("https://calendar.google.com/calendar/event?eid=" + eid + "&authuser=" + encodeURIComponent(S.calendar_account), "_blank", "noopener")))];
+}
 const channelIcon = (c) => /gmail|mail/i.test(c) ? "mail" : /insta/i.test(c) ? "insta" : "chat";
 function messageRow(m, group) {
-  const original = [el("div", "muted", "Mensaje original"), el("p", "", m.body)];
+  const outgoing = m.motive === "Correo nuevo";
+  const original = outgoing ? [el("div", "muted", "Destinatario y asunto"), el("p", "", m.body)] : [el("div", "muted", "Mensaje original"), el("p", "", m.body)];
   const content = [...original];
   const reload = async () => { await refresh(); rerender(); };
-  content.push(el("div", "send", el("span", "muted", m.human ? "La llevás vos: AIRA no redacta." : "AIRA prepara los borradores."),
+  if (!outgoing) content.push(el("div", "send", el("span", "muted", m.human ? "La llevás vos: AIRA no redacta." : "AIRA prepara los borradores."),
     btn("pill", m.human ? "Devolver a AIRA" : "La atiendo yo", async () => { await api("/app/thread", "POST", { id: m.id, human: !m.human }); await reload(); })));
   if (!m.draft) content.push(el("div", "send", btn("pill", "Que HYDRA redacte", async () => { await api("/app/draft", "POST", { id: m.id }); await reload(); })));
   else {
-    content.push(el("div", "sug", el("div", "top", el("span", "", m.status === "aprobado" ? "Respuesta aprobada" : "Respuesta sugerida"),
+    content.push(el("div", "sug", el("div", "top", el("span", "", outgoing ? (m.status === "aprobado" ? "Cuerpo · enviado" : "Cuerpo del correo · sin enviar") : m.status === "aprobado" ? "Respuesta aprobada" : "Respuesta sugerida"),
       icon("copy", "Copiar", () => copy(m.draft)),
       icon("edit", "Abrir editor", () => edit(m.draft, async (t) => { await api("/app/save", "POST", { id: m.id, text: t }); await reload(); }))), el("p", "", m.draft)));
     content.push(el("div", "tools", rating("draft:" + m.id), reader(() => m.draft),
       m.status === "aprobado" || m.motive === "Correo nuevo" ? null : icon("redo", "Regenerar", async () => { await api("/app/draft", "POST", { id: m.id }); await reload(); }),
       m.demo ? el("span", "muted end", "Demostración") : null));
     if (m.status !== "aprobado") content.push(el("div", "send", el("span", "muted", "Valorar no envía. Para autorizar:"),
+      btn("pill", "Descartar", async () => { await api("/app/discard", "POST", { id: m.id }); await reload(); toast("Borrador descartado."); }),
       btn("pill solid", m.demo ? "Aprobar respuesta (no se envía)" : "Aprobar y enviar", async () => { const r = await api("/app/approve", "POST", { id: m.id, text: m.draft }); await reload(); toast(r.sent ? "Enviada." : "Aprobada. En la demostración no se envía nada."); })));
   }
   const urgent = m.urgent && m.status !== "aprobado";
   return row("m" + m.id, channelIcon(m.channel), m.sender, `${m.channel} · ${stamp(m.created_at)}`, m.motive || m.body.slice(0, 60),
-    urgent ? "Urgente" : m.human && m.status !== "aprobado" ? "Con vos" : { nuevo: "Nuevo", borrador: "Borrador", aprobado: "Aprobado" }[m.status], urgent ? "urgent" : "", content, group);
+    urgent ? "Urgente" : m.human && m.status !== "aprobado" ? "Con vos" : { nuevo: "Nuevo", borrador: "Borrador", aprobado: m.demo ? "Aprobado" : "Enviado" }[m.status], urgent ? "urgent" : "", content, group);
 }
 const VIEWS = {
   platform: () => { const p = PLATFORM ?? { orgs: [], totals: { orgs: 0, paying: 0, mrr_usd: 0 } };
@@ -924,15 +960,15 @@ const VIEWS = {
   services: () => { const link = el("a", "muted", "Editar lista y precios"); link.href = "../";
     return card(S.profile.services, `${(S.config.procedures ?? []).length}`, [...(S.config.procedures ?? []).map((p) => el("div", "line", el("label", "", [p.name, p.price].filter(Boolean).join(" · ")))),
       (S.config.procedures ?? []).length ? "" : el("div", "muted", "Todavía no cargaste ninguno. Decímelos en el chat."), link], ""); },
-  messages: (g) => { const list = [...S.messages].sort((a, b) => (b.urgent && b.status !== "aprobado") - (a.urgent && a.status !== "aprobado"));
+  messages: (g, only) => { const list = [...(only ?? S.messages)].sort((a, b) => (b.urgent && b.status !== "aprobado") - (a.urgent && a.status !== "aprobado"));
     const n = list.filter((m) => m.status !== "aprobado").length;
     return card("Bandeja", `${n} pendiente${n === 1 ? "" : "s"}`, list.map((m) => messageRow(m, g)), "No hay mensajes."); },
-  patients: (g) => card(people(), `${S.patients.length}`, S.patients.map((p) => row("p" + p.id, "user", p.name,
+  patients: (g, only) => card(people(), `${(only ?? S.patients).length}`, (only ?? S.patients).map((p) => row("p" + p.id, "user", p.name,
     [day(p.updated_at), p.contact].filter(Boolean).join(" · "), p.interest, p.stage, "",
-    [el("div", "muted", "Próximo paso"), el("p", "", p.next_step || "Sin definir"), el("div", "muted", "Notas"), el("p", "", p.notes || "Sin notas"), el("div", "send", btn("pill", "Eliminar ficha", () => confirmDelete(p)))], g)), `Todavía no hay ${people().toLowerCase()}. Pedime que cargue uno o importá tu planilla desde Conectores.`),
-  agenda: (g) => card("Agenda", `${S.appointments.length} turno${S.appointments.length === 1 ? "" : "s"}`, S.appointments.map((a) => row("a" + a.id, "cal", a.patient || "Sin paciente",
+    [el("div", "muted", "Próximo paso"), el("p", "", p.next_step || "Sin definir"), el("div", "muted", "Notas"), el("p", "", p.notes || "Sin notas"), ...commsOf(p), el("div", "send", btn("pill", "Eliminar ficha", () => confirmDelete(p)))], g)), `Todavía no hay ${people().toLowerCase()}. Pedime que cargue uno o importá tu planilla desde Conectores.`),
+  agenda: (g, only) => card("Agenda", `${(only ?? S.appointments).length} turno${(only ?? S.appointments).length === 1 ? "" : "s"}`, (only ?? S.appointments).map((a) => row("a" + a.id, "cal", a.patient || "Sin paciente",
     stamp(a.starts_at), a.kind, a.confirmed ? "confirmado" : a.status, "",
-    [el("p", "", new Date(a.starts_at).toLocaleString(LOCALE(), { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hour12: false })), el("p", "", worth(a)), el("p", "muted", "Para confirmarlo, cambiarlo, anularlo o usar la lista de espera, pedíselo a AIRA.")], g)), "No hay turnos reservados."),
+    [el("p", "", new Date(a.starts_at).toLocaleString(LOCALE(), { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hour12: false })), el("p", "", worth(a)), ...calendarLink(a), el("p", "muted", "Para confirmarlo, cambiarlo, anularlo o usar la lista de espera, pedíselo a AIRA.")], g)), "No hay turnos reservados."),
   connectors: () => catalog(),
   sales: (g) => { const v = S.sales, open = stages().filter((x) => x.n);
     return card("Ventas", "últimos 30 días", [
@@ -1300,7 +1336,17 @@ function sheetInfo(x) {
   const a = el("a", "muted", x.title || "Abrir planilla"); a.href = x.url; a.target = "_blank"; a.rel = "noopener";
   return [a, el("div", "muted", `Última sincronización: ${stamp(x.at)}`), el("div", "muted", `${x.imported} importadas (${x.created} nuevas) · ${x.exported} exportadas · ${x.records} fichas`)];
 }
-const documentsCard = () => card("Documentos", S.accounts?.google_drive ?? "", S.documents?.length ? S.documents.filter((d) => /^https:\/\/(docs|drive)\.google\.com\//.test(d.enlace)).map((d) =>
+/** Solo los elementos pedidos: "correos tales", "estas dos fichas". Uno solo se muestra abierto. */
+function only(v, group) {
+  const [kind, list] = [v.slice(0, v.indexOf(":")), v.slice(v.indexOf(":") + 1).split(",")];
+  if (kind === "documents") return documentsCard(list);
+  const key = { patients: "patients", messages: "messages", agenda: "appointments" }[kind]; if (!key) return null;
+  const items = list.map((id) => S[key].find((x) => x.id === id)).filter(Boolean); if (!items.length) return null;
+  const node = VIEWS[kind](group, items);
+  if (items.length === 1 || (kind === "messages" && items.length <= 3)) node.querySelectorAll("details").forEach((d) => { d.removeAttribute("name"); d.open = true; });
+  return node;
+}
+const documentsCard = (ids) => card("Documentos", S.accounts?.google_drive ?? "", S.documents?.length ? S.documents.filter((d) => (!ids || ids.includes(d.id)) && /^https:\/\/(docs|drive)\.google\.com\//.test(d.enlace)).map((d) =>
   el("div", "acts", el("span", "", d.nombre), btn("pill", "Abrir", () => open(d.enlace, "_blank", "noopener")))) : [el("div", "muted", "Pedime un documento y lo guardo en tu Drive.")], "");
 const sheetCard = () => card("Google Sheets", "", S.sheet ? sheetInfo(S.sheet) : [el("div", "muted", "Todavía no se sincronizó ninguna planilla.")], "");
 function aiNode(m, i) {
@@ -1312,7 +1358,7 @@ function aiNode(m, i) {
     rating(`conv:${CONV}:${i}`), reader(() => m.content),
     last && !m.wrote && !MSGS[i - 1]?.files?.length ? icon("redo", "Regenerar", () => ask({ regenerate: true })) : null));
   (m.show ?? []).forEach((v) => {
-    const node = v.startsWith("connect:") ? connectCard(v.slice(8)) : v.startsWith("delete:") ? deleteCard(v.slice(7)) : v.startsWith("export:") ? exportCard(v.slice(7)) : v === "sheet" ? sheetCard() : v === "documents" ? documentsCard() : VIEWS[v === "channels" ? "connectors" : v]?.(`g${i}-${v}`);
+    const node = v.startsWith("connect:") ? connectCard(v.slice(8)) : v.startsWith("delete:") ? deleteCard(v.slice(7)) : v.startsWith("export:") ? exportCard(v.slice(7)) : v === "sheet" ? sheetCard() : v === "documents" ? documentsCard() : v.includes(":") ? only(v, `g${i}-${v}`) : VIEWS[v === "channels" ? "connectors" : v]?.(`g${i}-${v}`);
     if (node) n.append(node);
   });
   return n;
@@ -1540,8 +1586,13 @@ $("attach").onclick = () => $("file").click();
 $("file").onchange = async () => {
   for (const f of [...$("file").files]) {
     if (FILES.length >= 3 || FILES.reduce((a, x) => a + x.data.length, 0) + f.size * 1.34 > 6e6) { toast(ERR.bad_attachment); break; }
-    const data = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.readAsDataURL(f); });
-    FILES.push({ name: f.name, type: f.type, data });
+    let source = f, type = f.type;
+    if (/\.(csv|xlsx)$/i.test(f.name)) { // las planillas viajan como texto CSV
+      try { source = new Blob([(await readSheet(f)).map((r) => Array.from(r, (v) => `"${String(v ?? "").replaceAll('"', '""')}"`).join(";")).join("\n")]); type = "text/plain"; }
+      catch (e) { toast(e.message); continue; }
+    }
+    const data = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.readAsDataURL(source); });
+    FILES.push({ name: f.name, type, data });
   }
   $("file").value = ""; chips();
 };
