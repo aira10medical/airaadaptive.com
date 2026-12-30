@@ -584,7 +584,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2026-12-30.9"; // subir en cada publicación
+const VERSION = "2026-12-30.10"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   if (TRIAL) return false;
   try {
@@ -602,6 +602,7 @@ const ERR = { pro_required: "Esta función requiere un plan activo.", monthly_li
   missing_name_column: "La primera fila de la planilla necesita una columna “Nombre”.", empty_sheet: "La planilla no tiene filas para importar.",
   contact_opted_out: "Esa persona pidió la baja: no se envía.", import_consent_required: "Falta tu declaración de autorización para importar.",
   clinical_confirmation_required: "Falta tu confirmación del caso.", medical_only: "Exclusivo del plan AIRA Medical con matrícula verificada.", dato_no_valido: "Hay un dato fuera de rango.", engine_did_not_return_report: "El motor clínico no respondió. Probá de nuevo.",
+  tiktok_privacy_required: "Elegí quién puede verlo.", tiktok_branded_public: "El contenido de marca no puede ser privado.",
   publish_consent_required: "Falta tu autorización para publicar.", unsupported_media: "Instagram acepta fotos JPG y videos MP4.",
   bad_sheet_url: "Pegá la dirección completa de la planilla de Google.", not_connected: "Primero conectá esa aplicación.",
   has_appointments: "Tiene turnos reservados: anulalos antes de eliminar la ficha.", not_found: "No encontré ese registro.", calendar_too_large: "No pude leer todo tu calendario." };
@@ -1052,12 +1053,12 @@ const ABOUT = { whatsapp: "Con la clave 360dialog de tu negocio.", instagram: "R
 function appTile([id, name, , state]) {
   const on = S.connections.includes(id), ready = id === "excel" || !!S.channels_ready[id];
   const acts = [], again = async () => { await refresh(); rerender(); };
-  if (id === "metricool" || id === "tiktok") acts.push(btn("pill", "Abrir Metricool", () => open("https://app.metricool.com", "_blank", "noopener")));
+  if (id === "metricool" || (id === "tiktok" && !ready && !on)) acts.push(btn("pill", "Abrir Metricool", () => open("https://app.metricool.com", "_blank", "noopener")));
   else if (id === "excel") acts.push(btn("pill", "Importar", () => $("sheet").click()), btn("pill", "Exportar", exportSheet));
   else if (on) {
     if (id === "google_sheets") acts.push(btn("pill", "Sincronizar", sheetDialog));
-    if (id !== "whatsapp") acts.push(btn("pill", "Verificar", async () => { const r = await api("/app/connect/verify", "POST", { provider: id }); r.verified ? toast(LANG === "en" ? `${name} verified.` : `${name} verificado.`) : trouble("not_verified", id); }),
-      btn("pill", "Cambiar cuenta", () => connect(["instagram", "google_drive"].includes(id) ? id : "google")));
+    if (id !== "whatsapp" && id !== "tiktok") acts.push(btn("pill", "Verificar", async () => { const r = await api("/app/connect/verify", "POST", { provider: id }); r.verified ? toast(LANG === "en" ? `${name} verified.` : `${name} verificado.`) : trouble("not_verified", id); }),
+      btn("pill", "Cambiar cuenta", () => connect(["instagram", "google_drive", "tiktok"].includes(id) ? id : "google")));
     acts.push(btn("pill", "Desconectar", async () => { await api("/disconnect", "POST", { provider: id }); await again(); toast(`${name} desconectado.`); }));
   } else if (ready && id === "whatsapp") acts.push(btn("pill", "Conectar", whatsappDialog));
   else if (ready) acts.push(btn("pill", ["gmail", "google_calendar", "google_sheets"].includes(id) ? "Conectar Google" : "Conectar", () => connect(["gmail", "google_calendar", "google_sheets"].includes(id) ? "google" : id)));
@@ -1387,18 +1388,53 @@ function sheetInfo(x) {
 }
 /** Solo los elementos pedidos: "correos tales", "estas dos fichas". Uno solo se muestra abierto. */
 /** Vista previa de publicaciones: publicar es siempre un toque de la persona, con su declaración. */
+/** TikTok exige mostrar la cuenta y que la persona elija privacidad e interacciones, sin nada premarcado. */
+function tiktokForm(p) {
+  const PRIV = { PUBLIC_TO_EVERYONE: "Todos", MUTUAL_FOLLOW_FRIENDS: "Amigos", FOLLOWER_OF_CREATOR: "Seguidores", SELF_ONLY: "Solo yo" };
+  const box = el("div", "", el("div", "muted", "Cargando…"));
+  const check = (label, disabled) => { const c = el("input"); c.type = "checkbox"; c.disabled = !!disabled; return [c, el("label", "", c, " " + label)]; };
+  api("/app/post/tiktok", "POST", {}).then((who) => {
+    const sel = el("select", "", ...[["", "Elegí quién puede verlo"], ...who.privacy.map((v) => [v, PRIV[v] ?? v])].map(([v, t]) => { const o = el("option", "", t); o.value = v; return o; }));
+    const [cm, cmL] = check("Permitir comentarios", who.comment_disabled), [du, duL] = check("Permitir dúos", who.duet_disabled), [st, stL] = check("Permitir stitch", who.stitch_disabled);
+    const [com, comL] = check("Este contenido es comercial"), [own, ownL] = check("Tu marca (contenido promocional)"), [br, brL] = check("Contenido de marca (colaboración pagada)");
+    const brandBox = el("div", "", ownL, brL); brandBox.hidden = true;
+    const consent = el("p", "muted"), link = (href, t) => { const a = el("a", "", t); a.href = href; a.target = "_blank"; a.rel = "noopener"; return a; };
+    const paint = () => {
+      brandBox.hidden = !com.checked;
+      consent.replaceChildren("Al publicar aceptás ", ...(com.checked && br.checked ? [link("https://www.tiktok.com/legal/page/global/bc-policy/en", "Branded Content Policy"), " y "] : []),
+        link("https://www.tiktok.com/legal/page/global/music-usage-confirmation/en", "Music Usage Confirmation"), ". Puede tardar unos minutos en aparecer en el perfil.");
+    };
+    [com, br].forEach((c) => c.onchange = paint); paint();
+    const [ok, okL] = check("Tengo autorización para publicar este contenido y de quienes aparecen.");
+    box.replaceChildren(el("div", "muted", "Se publica en TikTok como " + who.nickname), sel, cmL, duL, stL, comL, brandBox, consent, okL,
+      el("div", "send", btn("pill solid", "Publicar en TikTok", async () => {
+        const video = box.parentElement?.querySelector("video");
+        if (who.max_seconds && video?.duration > who.max_seconds) return toast("El video supera la duración permitida para tu cuenta.");
+        if (!sel.value) return toast("Elegí quién puede verlo.");
+        if (com.checked && !own.checked && !br.checked) return toast("Indicá si es tu marca o contenido de marca.");
+        if (com.checked && br.checked && sel.value === "SELF_ONLY") return toast("El contenido de marca no puede ser privado.");
+        if (!ok.checked) return toast("Marcá la autorización para publicar.");
+        const r = await api("/app/post/approve", "POST", { id: p.id, declaro: true, tiktok: { privacy: sel.value, comment: cm.checked, duet: du.checked, stitch: st.checked, own_brand: com.checked && own.checked, branded: com.checked && br.checked } });
+        toast(r.status === "publicado" ? "Publicada y verificada." : r.status === "publicando" ? "TikTok la está procesando." : r.error);
+        await refresh(); rerender();
+      })));
+  }).catch((e) => box.replaceChildren(el("div", "muted", e.message)));
+  return box;
+}
 function postsCard(ids) {
   const items = ids.map((id) => (S.posts ?? []).find((p) => p.id === id)).filter(Boolean); if (!items.length) return null;
   const STATE = { borrador: "Borrador", programado: "Programada", publicando: "Publicando", publicado: "Publicada", fallido: "No se publicó" };
   return card("Publicaciones", items.length, items.map((p) => {
     const media = el("div", "send", ...p.media.map((m) => { const x = el(m.video ? "video" : "img"); x.src = m.url; x.style.maxWidth = "160px"; x.style.borderRadius = "8px"; if (m.video) x.controls = true; else x.alt = ""; return x; }));
-    const box = el("div", "", el("div", "muted", `Instagram · ${p.media[0]?.story ? "story" : p.kind} · ${STATE[p.status] ?? p.status}${p.scheduled_at ? ` · ${day(p.scheduled_at)} ${hour(p.scheduled_at)}` : ""}`), media, el("p", "", p.caption));
+    const box = el("div", "", el("div", "muted", `${p.media[0]?.tiktok ? "TikTok" : "Instagram"} · ${p.media[0]?.story ? "story" : p.kind} · ${STATE[p.status] ?? p.status}${p.scheduled_at ? ` · ${day(p.scheduled_at)} ${hour(p.scheduled_at)}` : ""}`), media, el("p", "", p.caption));
     if (p.error) box.append(el("div", "muted", p.error));
     if (p.permalink) { const a = el("a", "pill", "Ver en Instagram"); a.href = p.permalink; a.target = "_blank"; a.rel = "noopener"; box.append(a); }
     if (["borrador", "fallido", "programado"].includes(p.status)) {
       const ok = el("input"); ok.type = "checkbox";
       const row = el("div", "send", btn("pill", "Descartar", async () => { await api("/app/post/discard", "POST", { id: p.id }); await refresh(); rerender(); }));
-      if (!S.publish_ready) box.append(el("div", "muted", "Todavía no se puede publicar desde AIRA: falta el permiso de publicación de Meta. El borrador queda guardado."));
+      const tk = p.media[0]?.tiktok;
+      if (tk && ["borrador", "fallido"].includes(p.status)) { box.append(S.tiktok_connected ? tiktokForm(p) : el("div", "muted", "Primero conectá TikTok.")); box.append(row); return box; }
+      if (!tk && !S.publish_ready) box.append(el("div", "muted", "Todavía no se puede publicar desde AIRA: falta el permiso de publicación de Meta. El borrador queda guardado."));
       else if (p.status !== "programado") {
         box.append(el("label", "", ok, " Tengo autorización para publicar este contenido y de quienes aparecen."));
         row.append(btn("pill solid", p.scheduled_at ? "Aprobar y programar" : "Aprobar y publicar", async () => {
@@ -1840,6 +1876,7 @@ try { const v = JSON.parse(localStorage.getItem("aira_vuelta") ?? "null");
       DEMO = me.env === "sandbox";
       HQ = me.hq ?? ""; CORP = me.google_account ?? ""; CONSENT = me.consent ?? null;
       if (HQ) APPS.unshift(["metricool", "Metricool", "Redes sociales", "Gestionado en Metricool"], ["tiktok", "TikTok @airaadaptive", "Redes sociales", "Gestionado en Metricool"]);
+      else if (me.channels_ready?.tiktok) APPS.push(["tiktok", "TikTok", "Redes sociales", ""]);
     }
     if (!narrow()) { drawer("nav", true); try { $("nav").classList.toggle("mini", localStorage.getItem("aira_nav") === "mini"); } catch {} }
     if (!TRIAL) try { const t = JSON.parse(localStorage.getItem("aira_trial") ?? "null"); if (t?.messages?.length) await api("/app/trial-import", "POST", t); localStorage.removeItem("aira_trial"); AiraTrial.track("cuenta_desde_prueba", t.plan); } catch {}
