@@ -555,7 +555,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2026-12-30.3"; // subir en cada publicación
+const VERSION = "2026-12-30.4"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   if (TRIAL) return false;
   try {
@@ -641,7 +641,7 @@ async function api(path, method = "GET", body, retried = false) {
   if (r.status === 401 && !retried) { const x = await sb.auth.refreshSession().catch(() => null); if (x?.data?.session) return api(path, method, body, true); }
   if (r.status === 401) return location.replace(ORG()["x-aira-org"] ? "../?empresa=aira" : "../");
   if (r.status === 403 && ORG()["x-aira-org"] && j.error === "no_access") return noAccess();
-  if (r.status === 428) { if (await askConsent()) return api(path, method, body); throw new Error(NO_CONSENT); }
+  if (r.status === 428 && j.error !== "import_consent_required") { if (await askConsent()) return api(path, method, body); throw new Error(NO_CONSENT); }
   if (!r.ok) throw new Error(ERR[j.error] ?? "No se pudo completar. Probá de nuevo.");
   return j;
 }
