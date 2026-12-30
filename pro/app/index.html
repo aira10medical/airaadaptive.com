@@ -97,18 +97,21 @@ dialog.small .send:last-child{position:sticky;bottom:-18px;background:var(--pane
 nav{transition:width .18s}
 .navbtn span{overflow:hidden;text-overflow:ellipsis}
 nav.mini{width:58px} nav.mini .navbtn{justify-content:center;padding:9px 0} nav.mini .navbtn span,nav.mini #history,nav.mini .foot,nav.mini .soon{display:none}
-#home{display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;padding-top:4vh}
-#home .orb{width:clamp(110px,26vw,160px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0,#b9c8e6 18%,#4a679c 52%,#16294a 78%,transparent 79%);box-shadow:0 0 60px #6f8fce55;animation:breathe 5s ease-in-out infinite}
-#home.live .orb{animation-duration:2.2s;box-shadow:0 0 90px #8fb0f088}
-#home h1{font-size:clamp(20px,4.5vw,26px);font-weight:500;margin:0} #home>.muted{font-size:15px}
-#home .ai{max-width:52ch;text-align:center} #home .ai>p{font-size:17px} #home .ai>.tools{justify-content:center} #home .card{text-align:left;width:min(640px,100%);margin:8px auto 0}
-#home>details{width:100%;text-align:left} #home>details>summary{cursor:pointer;color:var(--muted);font-size:13px;text-align:center} #home>details>div{display:flex;flex-direction:column;gap:14px;margin-top:10px}
+#home{display:flex;flex-direction:column;gap:18px}
+#home .greet{text-align:center;padding:10vh 0 0} #home .greet h1{font-size:clamp(20px,4.5vw,26px);font-weight:500;margin:0 0 6px}
+#call{display:flex;flex-direction:column;align-items:center;gap:10px;padding:10px 16px 6px;text-align:center;flex:none}
+#callOrb{width:clamp(92px,20vh,150px);aspect-ratio:1;border-radius:50%;flex:none;background:radial-gradient(circle at 35% 30%,#fff 0,#b9c8e6 18%,#4a679c 52%,#16294a 78%,transparent 79%);box-shadow:0 0 60px #6f8fce55;animation:breathe 2.6s ease-in-out infinite}
+#call.connecting #callOrb{animation-duration:.9s;opacity:.7}
+#callState{font-size:14px;color:var(--muted);min-height:1.4em}
+#call .acts{display:flex;gap:10px;flex-wrap:wrap;justify-content:center} #call .acts button{display:flex;align-items:center;gap:8px} #muteCall[aria-pressed="true"],#endCall{background:var(--urgent);color:var(--bg);border-color:var(--urgent)}
+body.calling #mic,body.calling #voice,body.calling #hint:not(.legal){display:none!important}
 .mic{width:64px;height:64px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;flex:none} .mic svg{width:26px;height:26px} .mic[aria-pressed="true"]{background:var(--urgent);color:var(--bg)}
 .back{display:flex;align-items:center;gap:10px;margin-bottom:10px;color:var(--muted);font-size:13px;text-align:left} .back i{width:26px;height:26px;border-radius:50%;flex:none;background:radial-gradient(circle at 35% 30%,#fff,#4a679c 60%,#16294a)}
 .legal a{color:var(--muted)}
-@keyframes breathe{50%{transform:scale(1.07)}} @media(prefers-reduced-motion:reduce){#orb{animation:none}}
+@keyframes breathe{50%{transform:scale(1.07)}} @media(prefers-reduced-motion:reduce){#orb,#callOrb{animation:none}}
+#hello:not(.live) #orb{display:none}
 #say{font-size:clamp(21px,5vw,27px);font-weight:500;margin:0;max-width:30ch;line-height:1.35} #heard{min-height:1.6em;margin:0}
-#talk{width:76px;height:76px;border-radius:50%;background:var(--accent);color:var(--bg);display:grid;place-items:center;flex:none} #talk svg{width:30px;height:30px} #talk[aria-pressed="true"]{background:var(--urgent)}
+#talk[aria-pressed="true"]{background:var(--urgent);color:var(--bg)} #muteHello[aria-pressed="true"]{background:var(--urgent);color:var(--bg)}
 #write{display:flex;gap:6px;width:min(440px,100%)} #write input{border-radius:22px;padding:10px 16px} #write button{background:var(--soft);border-radius:50%;width:44px;height:44px;flex:none;display:grid;place-items:center}
 #hello .leave{position:absolute;top:10px;right:14px;font-size:13px;color:var(--muted)}
 .logo{width:24px;height:24px;object-fit:contain;border-radius:6px;vertical-align:middle;margin-right:6px}
@@ -129,6 +132,11 @@ nav.mini{width:58px} nav.mini .navbtn{justify-content:center;padding:9px 0} nav.
     <b>AIRA ADAPTIVE</b> <span class="muted" id="who"></span><span class="sp"></span>
     <button class="ico" id="sideBtn" type="button" data-i="pulse" aria-label="Actividad de HYDRA" title="Actividad de HYDRA" style="position:relative"></button>
   </header>
+  <section id="call" aria-label="Conversación por voz" hidden>
+    <div id="callOrb" aria-hidden="true"></div>
+    <div id="callState" role="status"></div>
+    <div class="acts"><button type="button" class="pill" id="muteCall" aria-pressed="false"></button><button type="button" class="pill" id="endCall"></button></div>
+  </section>
   <div id="log"><div class="col" id="chat" aria-live="polite"></div></div>
   <button id="down" type="button" data-i="down" aria-label="Ir al final" hidden></button>
   <footer><div class="col">
@@ -151,13 +159,13 @@ nav.mini{width:58px} nav.mini .navbtn{justify-content:center;padding:9px 0} nav.
 <section id="hello" aria-label="Bienvenida a AIRA" hidden>
   <button type="button" class="leave" id="leave">Salir</button><button type="button" class="leave" id="helloLang" style="right:auto;left:14px">EN</button>
   <div class="mark"><img src="../../assets/icon.png" alt="">AIRA ADAPTIVE</div>
-  <div class="muted">Your Autonomous Business</div>
   <div id="orb" aria-hidden="true"></div>
-  <h1 id="say" aria-live="polite">Hola, soy AIRA. ¿Hablamos?</h1>
+  <h1 id="say" aria-live="polite">Hola, soy AIRA Adaptive. ¿Hablamos?</h1>
+  <div class="muted" id="invite">Podés hablar conmigo o escribirme.</div>
   <p class="muted" id="heard" aria-live="polite"></p>
-  <button type="button" id="talk" data-i="mic" aria-pressed="false" aria-label="Hablar con AIRA"></button>
-  <div class="muted" id="micState">Tocá el micrófono para hablar</div>
-  <form id="write"><input id="typed" placeholder="O escribime acá..." aria-label="O escribime acá..." maxlength="300" autocomplete="off"><button type="submit" data-i="up" aria-label="Enviar respuesta"></button></form>
+  <div class="muted" id="micState" role="status"></div>
+  <button type="button" class="pill" id="muteHello" aria-pressed="false" hidden>Silenciar</button>
+  <form id="write"><input id="typed" placeholder="O escribime acá..." aria-label="O escribime acá..." maxlength="300" autocomplete="off"><button type="button" id="dictHello" data-i="mic" aria-label="Dictar" title="Dictar" hidden></button><button type="button" id="talk" data-i="wave" aria-pressed="false" aria-label="Conversación por voz" title="Conversación por voz"></button><button type="submit" data-i="up" aria-label="Enviar respuesta"></button></form>
 </section>
 <dialog id="editor" aria-label="Editar respuesta">
   <textarea id="edit" aria-label="Texto de la respuesta"></textarea>
@@ -268,11 +276,17 @@ Manos libres: hablá cuando quieras.|Hands-free: speak whenever you like.
 Manos libres: hablá cuando quieras. Voz generada por IA · usá datos ficticios.|Hands-free: speak whenever you like. AI-generated voice · use fictitious data.
 Consultando…|Checking…
 Conectando la voz…|Connecting voice…
-Hola, soy AIRA. ¿Hablamos?|Hi, I'm AIRA. Shall we talk?
 Bienvenida a AIRA|Welcome to AIRA
 Hablar con AIRA|Talk to AIRA
 Hola, ¿cómo estás? ¿Cómo te llamás?|Hi, how are you? What's your name?
-Tocá el micrófono para hablar|Tap the microphone to talk
+Hola, soy AIRA Adaptive. ¿Hablamos?|Hi, I'm AIRA Adaptive. Shall we talk?
+Podés hablar conmigo o escribirme.|You can talk to me or write to me.
+Te escucho · tocá las ondas para finalizar|Listening · tap the waves to end
+Silenciar|Mute
+Activar micrófono|Unmute
+Finalizar|End
+Conectando la voz…|Connecting…
+Micrófono silenciado.|Microphone muted.
 Te escucho · tocá para apagar el micrófono|Listening · tap to turn the microphone off
 Sin permiso de micrófono. Podés escribirme acá.|Microphone not allowed. You can write to me here.
 La voz no está disponible. Escribime acá.|Voice is not available. Write to me here.
@@ -528,7 +542,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2026-12-29.13"; // subir en cada publicación
+const VERSION = "2026-12-29.14"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   if (TRIAL) return false;
   try {
@@ -649,10 +663,11 @@ function rating(target) {
 }
 
 /* ── Voz neuronal (OpenAI Realtime por WebRTC): una sola voz para conversar y para leer ── */
-let RT = null;
+let RT = null, CONNECTING = false, CALL = 0;
+const ready_ = (r) => (r.muted ? "Micrófono silenciado." : "Manos libres: hablá cuando quieras.");
 const hint = () => (!S || S.profile?.health !== false ? "AIRA no envía nada sin tu aprobación. No reemplaza el juicio médico." : "AIRA no envía nada sin tu aprobación.");
 let LEGAL = ""; // en la prueba, el pie legal vuelve cuando no hay un estado de voz que mostrar
-const status = (t) => { if (TRIAL && LEGAL && !t) return ($("hint").innerHTML = LEGAL); return ($("hint").textContent = t ?? hint()); };
+const status = (t) => { $("callState").textContent = t ?? ""; if (TRIAL && LEGAL && !t) return ($("hint").innerHTML = LEGAL); return ($("hint").textContent = t ?? hint()); };
 /** Consumo del mes: una línea y una barra; avisa una vez al llegar al 80 % y al 100 %. */
 function meter(u) {
   if (!u) return;
@@ -669,8 +684,8 @@ function stopVoice(msg) {
   const r = RT; if (!r) return; RT = null;
   clearTimeout(r.idle); clearTimeout(r.max); clearInterval(r.tick);
   r.mic?.getTracks().forEach((t) => t.stop()); r.pc.close(); r.audio.srcObject = null;
-  $("voice").setAttribute("aria-pressed", false); status();
-  clearTimeout(r.turn); paintMic();
+  status();
+  paintMic();
   if (!TRIAL) api("/app/voice/usage", "POST", { id: r.id, seconds: (Date.now() - r.start) / 1000, ...r.usage }).catch(() => {});
   else demoUsage(r);
   if (msg) toast(msg);
@@ -684,7 +699,7 @@ async function onEvent(r, ev) {
   if (ev.type === "conversation.item.input_audio_transcription.completed") return void r.heard?.(String(ev.transcript ?? "").trim());
   if (ev.type === "input_audio_buffer.speech_started") { idle(r); status("Te escucho…"); }
   else if (ev.type === "output_audio_buffer.started") { r.speaking = true; clearTimeout(r.idle); if (r.mic) status("AIRA está hablando. Podés interrumpirla."); }
-  else if (ev.type === "output_audio_buffer.stopped" || ev.type === "output_audio_buffer.cleared") { r.speaking = false; idle(r); if (r.mic) status("Manos libres: hablá cuando quieras."); else stopVoice(); }
+  else if (ev.type === "output_audio_buffer.stopped" || ev.type === "output_audio_buffer.cleared") { r.speaking = false; idle(r); if (r.mic) status(ready_(r)); else stopVoice(); }
   else if (ev.type === "response.created") r.active = true;
   else if (ev.type === "response.done") {
     r.active = false;
@@ -720,8 +735,6 @@ const MODULES_ES = { aira: "aira", agenda: "agenda", clientes: "patients", mensa
 const tool = (name, description, properties, required = []) => ({ type: "function", name, description, parameters: { type: "object", properties, required } });
 const text_ = { type: "string" };
 function trialSession(r) {
-  const mic = r.mic?.getAudioTracks()[0];
-  if (mic) mic.enabled = false; // mientras AIRA habla no se escucha a sí misma
   RT = r; paintMic();
   emit(r, { type: "session.update", session: { type: "realtime",
     instructions: (LANG === "en" ? "Speak English. " : "Hablá en español rioplatense. ") + "You are AIRA, an operational assistant. This is a free demo with fictitious data: never ask for real client, personal or health data, and if someone says real data, do not record it. You speak in first person, warm and resolute, one or two short sentences per turn, at most one question, then you wait. When the person asks to see, open or connect something, call the tool immediately and confirm in one sentence; never explain how it could be built and never offer to write button texts. When they tell you what their business does, call adaptar_negocio. This is a demonstration with fictitious data. You can add, edit and export the fictitious records with your tools: never say you cannot export or handle data. Say every demo action is simulated, never claim a real message was sent or a real channel connected. Lead with benefits; do not bring up limits or plans unless asked. After showing a useful result, ask which apps they usually work with and use consultar_conexion for each; never promise an instant connection. For anything about plans, prices, payments or support call consultar_planes and answer only with it. Never invent features, results or prices.",
@@ -735,8 +748,9 @@ function trialSession(r) {
       tool("guardar_trabajo", "Abre el pedido de email para conservar el trabajo.", {}),
       tool("consultar_planes", "Planes, precios, medios de pago, período gratuito y soporte vigentes.", {}),
       tool("exportar_datos", "Descarga un CSV con los datos ficticios de la demostración.", { que: { type: "string", enum: ["fichas", "agenda", "mensajes"] } }, ["que"])],
-    max_output_tokens: 600, audio: { input: { turn_detection: { type: "semantic_vad", eagerness: "low", create_response: true, interrupt_response: false } } } } });
-  emit(r, { type: "response.create", response: { instructions: LANG === "en" ? "Say only: Hi, I'm AIRA. Shall we talk?" : "Decí solamente: Hola, soy AIRA. ¿Hablamos?" } });
+    max_output_tokens: 600, audio: { input: { turn_detection: { type: "semantic_vad", eagerness: "low", create_response: true, interrupt_response: true } } } } });
+  if (MSGS.length) emit(r, { type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: "Contexto de lo ya conversado por escrito o por voz. No saludes de nuevo ni respondas a esto:\n" + MSGS.slice(-8).map((m) => `${m.role === "user" ? "Persona" : "AIRA"}: ${String(m.content).slice(0, 300)}`).join("\n") }] } });
+  else emit(r, { type: "response.create", response: { instructions: LANG === "en" ? "Say only: Hi, I'm AIRA Adaptive. Shall we talk?" : "Decí solamente: Hola, soy AIRA Adaptive. ¿Hablamos?" } });
   // AIRA hace la invitación mientras la llamada sigue abierta; el corte llega al límite.
   if (r.limit) { setTimeout(() => { if (RT === r) offer(); }, Math.max(r.limit - 16, 5) * 1000);
     r.max = setTimeout(() => { if (RT !== r) return; stopVoice("Gracias por conversar. Cuando quieras, seguimos."); offer(); }, r.limit * 1000); }
@@ -744,11 +758,9 @@ function trialSession(r) {
   return r;
 }
 async function trialEvent(r, ev) {
-  const mic = r.mic?.getAudioTracks()[0];
-  if (ev.type === "output_audio_buffer.started") { clearTimeout(r.turn); if (mic) mic.enabled = false; status("AIRA está hablando."); return true; }
-  if (ev.type === "output_audio_buffer.stopped" || ev.type === "output_audio_buffer.cleared") {
-    r.turn = setTimeout(() => { if (RT !== r) return; emit(r, { type: "input_audio_buffer.clear" }); if (mic) mic.enabled = true; status("Tu turno, te escucho."); }, 500); return true; }
-  if (ev.type === "response.output_audio_transcript.done") { MSGS = [...MSGS, { role: "assistant", content: ev.transcript, spoken: true }]; rerender(); return true; }
+  if (ev.type === "output_audio_buffer.started") { r.speaking = true; status("AIRA está hablando. Podés interrumpirla."); return true; }
+  if (ev.type === "output_audio_buffer.stopped" || ev.type === "output_audio_buffer.cleared") { r.speaking = false; status(ready_(r)); return true; }
+  if (ev.type === "response.output_audio_transcript.done") { MSGS = [...MSGS, { role: "assistant", content: ev.transcript, spoken: true }]; rerender(); toEnd(); return true; }
   if (ev.type === "response.function_call_arguments.done") {
     let a = {}; try { a = JSON.parse(ev.arguments); } catch {}
     let out = "ok";
@@ -767,13 +779,21 @@ async function startVoice(withMic) {
   const r = { usage: { input_audio: 0, input_text: 0, cached: 0, output_audio: 0, output_text: 0 }, audio: new Audio() };
   const session = TRIAL ? Promise.resolve({}) : api("/app/voice/session", "POST", { kind: withMic ? "conversacion" : "lectura" });
   session.catch(() => {}); // se atiende más abajo
-  if (withMic) r.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  let listening = null;
+  if (withMic) {
+    const granted = await navigator.permissions?.query({ name: "microphone" }).then((p) => p.state === "granted").catch(() => false);
+    listening = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    listening.catch(() => {}); // se atiende más abajo
+    if (!granted) await listening; // sin permiso previo no se abre ninguna llamada
+  }
   try {
     status("Conectando la voz…");
     const t = await session;
     r.id = t.id; r.start = Date.now(); r.audio.autoplay = true; r.pc = new RTCPeerConnection();
     r.pc.ontrack = (e) => (r.audio.srcObject = e.streams[0]);
-    if (r.mic) r.pc.addTrack(r.mic.getAudioTracks()[0], r.mic); else r.pc.addTransceiver("audio", { direction: "recvonly" });
+    const audio = r.pc.addTransceiver("audio", { direction: withMic ? "sendrecv" : "recvonly" });
+    const attached = listening?.then((m) => { r.mic = m; return audio.sender.replaceTrack(m.getAudioTracks()[0]); });
+    attached?.catch(() => {});
     r.ch = r.pc.createDataChannel("oai-events");
     const opened = new Promise((ok, no) => { r.ch.onopen = ok; setTimeout(() => no(new Error("No se pudo conectar la voz.")), 15000); });
     r.ch.onmessage = (e) => onEvent(r, JSON.parse(e.data));
@@ -784,7 +804,7 @@ async function startVoice(withMic) {
       if (!a.ok) throw new Error("No se pudo conectar la voz.");
       await r.pc.setRemoteDescription({ type: "answer", sdp: await a.text() });
     }
-    await opened;
+    await opened; await attached;
     const rt = { type: "realtime" };
     if (TRIAL) return trialSession(r);
     if (withMic === "alta") { // durante el alta no responde sola: transcribe y lee la pregunta del motor
@@ -793,7 +813,7 @@ async function startVoice(withMic) {
     } else if (S && (S.config.onboarded || S.profile.industry !== "medicina")) rt.instructions = voiceContext(); // consultorios previos: sin cambios
     if (withMic === true) rt.audio = { input: { turn_detection: { type: "semantic_vad", create_response: true, interrupt_response: true } } }; // se puede interrumpir
     if (rt.audio || rt.instructions) emit(r, { type: "session.update", session: rt });
-  } catch (e) { r.mic?.getTracks().forEach((t) => t.stop()); r.pc?.close(); status(); throw e; }
+  } catch (e) { listening?.then((m) => m.getTracks().forEach((t) => t.stop())).catch(() => {}); r.pc?.close(); status(); throw e; }
   RT = r; idle(r);
   r.max = setTimeout(() => RT === r && stopVoice("La sesión de voz llegó a 10 minutos."), 600000);
   // El consumo se informa cada minuto: si la pestaña se cierra, ya quedó registrado.
@@ -808,7 +828,7 @@ function keepAlive(r) {
   if (RT !== r) return;
   if (s === "failed") reconnect(r, 0, s);
   else if (s === "disconnected") { status("Reconectando…"); r.lost = setTimeout(() => { if (RT === r && r.pc.connectionState !== "connected") reconnect(r, 8000, s); }, 8000); }
-  else if (s === "connected" && r.mic) status("Manos libres: hablá cuando quieras.");
+  else if (s === "connected" && r.mic) status(ready_(r));
 }
 let RECONNECTED = 0;
 /** Vuelve a abrir la conversación una vez por minuto; las lecturas y el alta solo avisan. */
@@ -817,12 +837,27 @@ function reconnect(r, ms, why) {
   timing("voz_error", ms, why); stopVoice(again ? "" : "Se cortó la voz.");
   if (again) { RECONNECTED = Date.now(); talk(); }
 }
-/** Abre la conversación por voz (botón, reconexión o vuelta de una autorización). */
+/** Abre la conversación por voz (ondas, reconexión o vuelta de una autorización). */
 async function talk() {
-  setDict(false); $("voice").disabled = true; $("voice").setAttribute("aria-pressed", true); status("Conectando la voz…");
-  try { await startVoice(true); paintMic(); $("voice").setAttribute("aria-pressed", true); status("Manos libres: hablá cuando quieras. Voz generada por IA · usá datos ficticios."); }
-  catch (e) { $("voice").setAttribute("aria-pressed", false); status(); timing("voz_error", 0, `${e.name}: ${e.message}`); toast(e.name === "NotAllowedError" ? "Permití el micrófono para conversar por voz." : e.message); }
-  finally { $("voice").disabled = false; }
+  if (CONNECTING) return;
+  const call = ++CALL; setDict(false); CONNECTING = true; paintMic(); status("Conectando la voz…");
+  try {
+    await startVoice(true);
+    if (call !== CALL) return stopVoice(); // la persona finalizó mientras conectaba
+    status(TRIAL ? "Manos libres: hablá cuando quieras. Voz generada por IA · usá datos ficticios." : ready_(RT));
+  } catch (e) { if (call !== CALL) return; status(); timing("voz_error", 0, `${e.name}: ${e.message}`); toast(e.name === "NotAllowedError" || e.name === "NotFoundError" ? "Permití el micrófono para conversar por voz." : e.message); }
+  finally { if (call === CALL) { CONNECTING = false; paintMic(); } }
+}
+function hangUp() { CALL++; CONNECTING = false; stopVoice(); paintMic(); status(); }
+function mute() { const r = RT, track = r?.mic?.getAudioTracks()[0]; if (!track) return; r.muted = !r.muted; track.enabled = !r.muted; if (r.muted) emit(r, { type: "input_audio_buffer.clear" }); paintMic(); status(ready_(r)); }
+/** La esfera y sus controles existen solo mientras dura la conversación; el historial queda en su lugar. */
+function paintMic() {
+  const on = CONNECTING || !!RT?.mic, muted = !!RT?.muted;
+  $("call").hidden = !on; $("call").classList.toggle("connecting", CONNECTING); document.body.classList.toggle("calling", on);
+  $("voice").setAttribute("aria-pressed", on);
+  $("muteCall").disabled = !RT?.mic || CONNECTING; $("muteCall").setAttribute("aria-pressed", muted);
+  $("muteCall").replaceChildren(svg("mic"), el("span", "", muted ? "Activar micrófono" : "Silenciar"));
+  $("endCall").replaceChildren(svg("x"), el("span", "", "Finalizar"));
 }
 function timing(step, ms, detail = "") { if (!TRIAL && S) api("/app/timing", "POST", { step, ms, detail }).catch(() => {}); }
 async function readAloud(text) {
@@ -1329,28 +1364,12 @@ async function askConfirm(id) {
   if (p.conflict) return guide(en ? `${p.identity} is connected to another organization of yours. Shall I bring it to ${org}?` : `${p.identity} está en otra organización tuya. ¿La traigo a ${org}?`, [[en ? "Bring it here" : "Traerla acá", yes(true)], other, cancel]);
   guide(en ? `You are linking ${p.identity} (${apps}) to ${org}. Confirm?` : `Vas a vincular ${p.identity} (${apps}) a ${org}. ¿Confirmás?`, [[en ? "Confirm" : "Confirmar", yes(false)], other, cancel]);
 }
-/** El inicio: la esfera, un subtítulo con lo último que dijo AIRA y el historial plegado. */
-let OPEN_LOG = false;
+/** El inicio es la conversación: saludo hasta que AIRA responde, y después el historial completo. */
 function home(msg) {
-  const lastAi = MSGS.map((m) => m.role).lastIndexOf("assistant"), box = el("div", ""); box.id = "home";
-  const mic = btn("mic", "", () => TRIAL ? talkTrial() : $("voice").click()); mic.id = "homeMic"; mic.append(svg("mic")); mic.setAttribute("aria-label", "Hablar con AIRA"); mic.setAttribute("aria-pressed", !!RT?.mic);
-  const orb = el("div", "orb"); orb.setAttribute("aria-hidden", "true"); if (RT?.mic) box.className = "live";
-  box.append(orb);
-  if (lastAi < 0) box.append(el("h1", "", "Hola, soy AIRA. ¿Hablamos?"), el("div", "muted", "Descubrí lo que puedo hacer por tu negocio."));
-  else box.append(msg(MSGS[lastAi], lastAi));
-  box.append(mic);
-  if (!MSGS.length) {
-    const say = (t) => btn("pill", t, () => ask({ text: t }));
-    box.append(el("div", "sugs", ...(TRIAL ? [say(LANG === "en" ? "Open my calendar" : "Abrí la agenda"), say(LANG === "en" ? "Connect WhatsApp and Instagram" : "Conectar WhatsApp e Instagram"), say(LANG === "en" ? "Show my clients" : "Ver clientes")] : firstSteps())));
-  }
-  if (MSGS.length > 1) { const d = el("details", "", el("summary", "", "Historial"), el("div", "", ...MSGS.map(msg))); d.open = OPEN_LOG; d.ontoggle = () => (OPEN_LOG = d.open); box.append(d); }
+  const box = el("div", ""); box.id = "home";
+  if (!MSGS.length) box.append(el("div", "greet", el("h1", "", "Hola, soy AIRA Adaptive. ¿Hablamos?"), el("div", "muted", "Podés hablar conmigo o escribirme.")));
+  box.append(...MSGS.map(msg));
   return box;
-}
-function paintMic() { const b = $("homeMic"), on = !!RT?.mic; b?.setAttribute("aria-pressed", on); $("home")?.classList.toggle("live", on); }
-async function talkTrial() {
-  if (RT) return stopVoice();
-  try { await startVoice(true); $("voice").setAttribute("aria-pressed", true); }
-  catch (e) { toast(e.name === "NotAllowedError" || e.name === "NotFoundError" ? "Activá el micrófono y conversamos." : e.message); }
 }
 function rerender() {
   const open = [...document.querySelectorAll("details.row[open]")].map((d) => d.name + "|" + d.dataset.key), top = $("log").scrollTop;
@@ -1541,10 +1560,9 @@ function setDict(on) { DICT = on; $("mic").setAttribute("aria-pressed", on); if 
 if (Speech) { $("mic").hidden = false; $("mic").onclick = () => { if (DICT) return setDict(false); setDict(true); listen(); }; }
 if (window.RTCPeerConnection && navigator.mediaDevices?.getUserMedia) {
   $("voice").hidden = false;
-  $("voice").onclick = async () => {
-    if (RT?.mic) return stopVoice();
-    await talk();
-  };
+  $("voice").onclick = () => (RT?.mic || CONNECTING ? hangUp() : talk());
+  $("endCall").onclick = hangUp; $("muteCall").onclick = mute;
+  $("callOrb").onclick = () => { if (RT?.speaking) { emit(RT, { type: "response.cancel" }); emit(RT, { type: "output_audio_buffer.clear" }); } };
 }
 
 /* ── Alta conversacional: el servidor decide qué preguntar y cómo adaptar; acá solo se conversa ── */
@@ -1552,11 +1570,12 @@ let TALK = {}, TALKING = false;
 const show = (t) => ($("say").textContent = t);
 function micState(on, text) {
   $("talk").setAttribute("aria-pressed", on); $("hello").classList.toggle("live", on);
-  $("micState").textContent = text ?? (on ? "Te escucho · tocá para apagar el micrófono" : "Tocá el micrófono para hablar");
+  $("micState").textContent = text ?? (on ? "Te escucho · tocá las ondas para finalizar" : "");
+  $("muteHello").hidden = !on; $("muteHello").setAttribute("aria-pressed", false); $("muteHello").textContent = "Silenciar";
 }
 async function hear(text) {
   if (!text || TALKING || $("hello").hidden) return;
-  TALKING = true; $("heard").textContent = text;
+  TALKING = true; $("heard").textContent = text; $("invite").hidden = true;
   try {
     const r = await api("/app/onboarding", "POST", { state: TALK, text, lang: LANG });
     TALK = r.state; show(r.say);
@@ -1565,7 +1584,7 @@ async function hear(text) {
     await refresh(); navigation(); rerender(); // la interfaz ya queda adaptada, sin confirmar nada
     $("hello").hidden = true; toast(r.say);
     if (RT?.heard) { // la voz sigue abierta como asistente del negocio, con el micrófono a la vista
-      delete RT.heard; $("voice").setAttribute("aria-pressed", true);
+      delete RT.heard; paintMic();
       emit(RT, { type: "session.update", session: { type: "realtime", instructions: voiceContext(), audio: { input: { turn_detection: { type: "semantic_vad", create_response: true, interrupt_response: true } } } } });
       status("Manos libres: hablá cuando quieras. Voz generada por IA · usá datos ficticios.");
     }
@@ -1586,6 +1605,8 @@ $("talk").onclick = async () => {
   finally { $("talk").disabled = false; }
 };
 $("leave").onclick = () => $("out").click();
+$("muteHello").onclick = () => { mute(); const m = !!RT?.muted; $("muteHello").setAttribute("aria-pressed", m); $("muteHello").textContent = m ? "Activar micrófono" : "Silenciar"; };
+if (Speech) { $("dictHello").hidden = false; $("dictHello").onclick = () => { if (RT) return; const d = new Speech(); d.lang = LOCALE(); d.onresult = (e) => ($("typed").value = e.results[0][0].transcript.slice(0, 300)); d.onerror = () => toast("No pude usar el micrófono. Revisá el permiso del navegador."); d.start(); }; }
 $("helloLang").textContent = $("langBtn").textContent; $("helloLang").onclick = () => $("langBtn").click();
 
 /* ── Paneles ── */
@@ -1622,7 +1643,7 @@ try { const v = JSON.parse(localStorage.getItem("aira_vuelta") ?? "null");
         if (r?.ok && (await r.json()).active) return location.replace("./");
       }
     }
-    if (TRIAL) { AiraTrial.lang = LANG; AiraTrial.reset(); DEMO = true; $("voice").hidden = true; $("attach").hidden = true; }
+    if (TRIAL) { AiraTrial.lang = LANG; AiraTrial.reset(); DEMO = true; $("attach").hidden = true; }
     else {
       const early = api("/app/state"); early.catch(() => {});
       const me = await api("/me"); PRELOADED = early;
@@ -1643,7 +1664,7 @@ try { const v = JSON.parse(localStorage.getItem("aira_vuelta") ?? "null");
       const q = new URLSearchParams(location.search); history.replaceState(null, "", location.pathname);
       if (q.get("confirmar")) askConfirm(q.get("confirmar")); else trouble(q.get("motivo") ?? "", q.get("de") ?? "google");
     }
-    rerender(); ready();
+    rerender(); ready(); if (MSGS.length) toEnd();
     if (!TRIAL) { timing("carga", performance.now());
       try { const t = Number(sessionStorage.getItem("t_oauth")); sessionStorage.removeItem("t_oauth"); if (t) timing("vuelta_autorizacion", Date.now() - t); } catch {} }
     if (!TRIAL) try { // si estaba conversando antes de autorizar, la voz vuelve sola (solo con el permiso ya concedido)
