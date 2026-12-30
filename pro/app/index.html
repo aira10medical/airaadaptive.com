@@ -528,7 +528,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2026-12-29.11"; // subir en cada publicación
+const VERSION = "2026-12-29.12"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   if (TRIAL) return false;
   try {
@@ -1297,7 +1297,9 @@ function guide(content, actions = []) {
   EXTRA.length = 0; MSGS = [...MSGS.filter((m) => !m.guide), { role: "assistant", content, actions, local: true, guide: true }]; rerender();
   if (RT) emit(RT, { type: "response.create", response: { instructions: (LANG === "en" ? "Say only: " : "Decí solamente: ") + content } });
 }
-const connect = async (channel) => { try { toast(LANG === "en" ? "Opening the authorization…" : "Abriendo la autorización…"); try { sessionStorage.setItem("t_oauth", String(Date.now())); if (RT?.mic) sessionStorage.setItem("voz", "1"); } catch {} location.assign((await api(`/connect/${channel}`, "POST")).url); } catch (e) { trouble("connector_not_configured", channel); } };
+const connect = async (channel) => { try { toast(LANG === "en" ? "Opening the authorization…" : "Abriendo la autorización…"); try { sessionStorage.setItem("t_oauth", String(Date.now())); if (RT?.mic) sessionStorage.setItem("voz", "1"); } catch {} const retry = channel === "instagram" && Date.now() - Number(localStorage.getItem("ig_try") ?? 0) < 15 * 60000;
+  if (channel === "instagram") try { localStorage.setItem("ig_try", String(Date.now())); } catch {}
+  location.assign((await api(`/connect/${channel}`, "POST", { retry })).url); } catch (e) { trouble("connector_not_configured", channel); } };
 async function trouble(code, channel) {
   const en = LANG === "en", h = await api("/app/connect/help", "POST", { code, channel, lang: LANG }).catch(() => ({ text: en ? "Let's try again." : "Probemos otra vez.", actions: ["retry"] }));
   const to = ["instagram", "google_drive"].includes(channel) ? channel : "google";
@@ -1640,6 +1642,9 @@ try { const v = JSON.parse(localStorage.getItem("aira_vuelta") ?? "null");
       try { const t = Number(sessionStorage.getItem("t_oauth")); sessionStorage.removeItem("t_oauth"); if (t) timing("vuelta_autorizacion", Date.now() - t); } catch {} }
     if (!TRIAL) try { // si estaba conversando antes de autorizar, la voz vuelve sola (solo con el permiso ya concedido)
       if (sessionStorage.getItem("voz")) { sessionStorage.removeItem("voz"); navigator.permissions?.query({ name: "microphone" }).then((p) => { if (p.state === "granted") talk(); }).catch(() => {}); } } catch {}
+    if (!TRIAL && Number(localStorage.getItem("ig_try") ?? 0)) { // salió a Instagram y volvió sin terminar
+      if (S.connections.includes("instagram") || Date.now() - Number(localStorage.getItem("ig_try")) > 15 * 60000) localStorage.removeItem("ig_try");
+      else if (!location.search) toast(LANG === "en" ? "Instagram did not finish. Tap Connect again: it will use the account you just opened." : "Instagram no terminó. Tocá Conectar otra vez: va a usar la cuenta que acabás de abrir."); }
     const pull = async () => { if (TRIAL || document.hidden || BUSY || !S.connections.length) return; try { if ((await api("/app/sync", "POST")).nuevos) { await refresh(); rerender(); } } catch {} };
     pull(); setInterval(pull, 180000);
   } catch (e) { toast(e.message); }
