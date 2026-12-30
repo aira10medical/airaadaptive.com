@@ -414,6 +414,7 @@ Abrir planilla|Open spreadsheet
 Todavía no se sincronizó ninguna planilla.|No spreadsheet synced yet.
 Sincronizar con Google Sheets|Sync with Google Sheets
 Publicaciones|Posts
+Todavía no se puede publicar desde AIRA: falta el permiso de publicación de Meta. El borrador queda guardado.|Publishing from AIRA is not possible yet: Meta’s publishing permission is missing. The draft is saved.
 Evaluación clínica|Clinical assessment
 Informe clínico|Clinical report
 Confirmar y evaluar|Confirm and assess
@@ -583,7 +584,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2026-12-30.7"; // subir en cada publicación
+const VERSION = "2026-12-30.8"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   if (TRIAL) return false;
   try {
@@ -1397,7 +1398,8 @@ function postsCard(ids) {
     if (["borrador", "fallido", "programado"].includes(p.status)) {
       const ok = el("input"); ok.type = "checkbox";
       const row = el("div", "send", btn("pill", "Descartar", async () => { await api("/app/post/discard", "POST", { id: p.id }); await refresh(); rerender(); }));
-      if (p.status !== "programado") {
+      if (!S.publish_ready) box.append(el("div", "muted", "Todavía no se puede publicar desde AIRA: falta el permiso de publicación de Meta. El borrador queda guardado."));
+      else if (p.status !== "programado") {
         box.append(el("label", "", ok, " Tengo autorización para publicar este contenido y de quienes aparecen."));
         row.append(btn("pill solid", p.scheduled_at ? "Aprobar y programar" : "Aprobar y publicar", async () => {
           if (!ok.checked) return toast("Marcá la autorización para publicar.");
