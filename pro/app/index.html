@@ -528,7 +528,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2026-12-29.12"; // subir en cada publicación
+const VERSION = "2026-12-29.13"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   if (TRIAL) return false;
   try {
@@ -791,6 +791,7 @@ async function startVoice(withMic) {
       r.heard = hear;
       rt.audio = { input: { transcription: { model: "gpt-transcribe", languages: ["es", "en"] }, turn_detection: { type: "semantic_vad", create_response: false, interrupt_response: true } } };
     } else if (S && (S.config.onboarded || S.profile.industry !== "medicina")) rt.instructions = voiceContext(); // consultorios previos: sin cambios
+    if (withMic === true) rt.audio = { input: { turn_detection: { type: "semantic_vad", create_response: true, interrupt_response: true } } }; // se puede interrumpir
     if (rt.audio || rt.instructions) emit(r, { type: "session.update", session: rt });
   } catch (e) { r.mic?.getTracks().forEach((t) => t.stop()); r.pc?.close(); status(); throw e; }
   RT = r; idle(r);
@@ -805,12 +806,17 @@ async function startVoice(withMic) {
 function keepAlive(r) {
   const s = r.pc.connectionState; clearTimeout(r.lost);
   if (RT !== r) return;
-  if (s === "failed") { timing("voz_error", 0, "failed"); const again = !!r.mic && !TRIAL && Date.now() - RECONNECTED > 60000; stopVoice(again ? "" : "Se cortó la voz.");
-    if (again) { RECONNECTED = Date.now(); talk(); } }
-  else if (s === "disconnected") { status("Reconectando…"); r.lost = setTimeout(() => { if (RT === r && r.pc.connectionState !== "connected") { timing("voz_error", 8000, "disconnected"); stopVoice("Se cortó la voz."); } }, 8000); }
+  if (s === "failed") reconnect(r, 0, s);
+  else if (s === "disconnected") { status("Reconectando…"); r.lost = setTimeout(() => { if (RT === r && r.pc.connectionState !== "connected") reconnect(r, 8000, s); }, 8000); }
   else if (s === "connected" && r.mic) status("Manos libres: hablá cuando quieras.");
 }
 let RECONNECTED = 0;
+/** Vuelve a abrir la conversación una vez por minuto; las lecturas y el alta solo avisan. */
+function reconnect(r, ms, why) {
+  const again = !!r.mic && !r.heard && !TRIAL && Date.now() - RECONNECTED > 60000;
+  timing("voz_error", ms, why); stopVoice(again ? "" : "Se cortó la voz.");
+  if (again) { RECONNECTED = Date.now(); talk(); }
+}
 /** Abre la conversación por voz (botón, reconexión o vuelta de una autorización). */
 async function talk() {
   setDict(false); $("voice").disabled = true; $("voice").setAttribute("aria-pressed", true); status("Conectando la voz…");
