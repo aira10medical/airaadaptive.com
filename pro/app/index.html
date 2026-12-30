@@ -583,7 +583,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2026-12-30.6"; // subir en cada publicación
+const VERSION = "2026-12-30.7"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   if (TRIAL) return false;
   try {
@@ -1422,9 +1422,13 @@ function reportNodes(r) {
     ...(r.recommendations ?? []).map((x) => el("p", "", "• " + x.recommendation)),
     el("div", "muted", LANG === "en" ? r.disclaimer : d.disclaimer)];
 }
+const CLIN_VALUE = { never: "Nunca", occasionally: "Ocasional", light: "Leve", heavy: "Intenso", smoker: "Fumador", liposuction: "Liposucción" };
+const CLIN_DONE = new Map(); // informe ya calculado en esta sesión, para que la tarjeta no vuelva a pedir confirmación
 function clinicalCard(b64) {
   let input; try { input = JSON.parse(atob(b64)); } catch { return null; }
-  const rows = Object.entries(input).filter(([k]) => CLIN_LABEL[k]).map(([k, v]) => el("div", "line", el("label", "", `${CLIN_LABEL[k]}: ${v === true ? "Sí" : v === false ? "No" : v}`)));
+  const done = CLIN_DONE.get(input.idempotency_key);
+  if (done) return card("Evaluación clínica", "AIRA Medical", reportNodes(done), "");
+  const rows = Object.entries(input).filter(([k]) => CLIN_LABEL[k]).map(([k, v]) => el("div", "line", el("label", "", `${CLIN_LABEL[k]}: ${v === true ? "Sí" : v === false ? "No" : LANG === "en" ? v : CLIN_VALUE[v] ?? v}`)));
   const ok = el("input"); ok.type = "checkbox"; const scope = el("div", "muted"), box = el("div", "");
   let statement = null;
   api("/app/clinical/scope", "POST", {}).then((r) => { statement = r.statement; if (statement) scope.textContent = LANG === "en" ? statement.en : statement.es; }).catch((e) => toast(e.message));
@@ -1432,7 +1436,7 @@ function clinicalCard(b64) {
     el("div", "send", btn("pill solid", "Confirmar y evaluar", async () => {
       if (!ok.checked) return toast("Marcá la confirmación del caso.");
       const r = await api("/app/clinical/run", "POST", { input, caso_simulado: true, declaro: !statement || ok.checked });
-      box.replaceChildren(...reportNodes(r.report));
+      CLIN_DONE.set(input.idempotency_key, r.report); box.replaceChildren(...reportNodes(r.report));
     })));
   return card("Evaluación clínica", "AIRA Medical", [box], "");
 }
