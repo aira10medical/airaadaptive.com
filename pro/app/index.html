@@ -418,7 +418,9 @@ Todavía no se puede publicar desde AIRA: falta el permiso de publicación de Me
 Evaluación clínica|Clinical assessment
 Informe clínico|Clinical report
 Confirmar y evaluar|Confirm and assess
- Confirmo los datos: es un caso simulado, sin paciente identificable.| I confirm the data: a simulated case, with no identifiable patient.
+Al confirmar declarás que es un caso simulado, sin paciente identificable.|By confirming you declare this is a simulated case, with no identifiable patient.
+Evaluando…|Assessing…
+Reintentar|Retry
 Marcá la confirmación del caso.|Tick the case confirmation.
 Edad|Age
 Peso (kg)|Weight (kg)
@@ -584,12 +586,12 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2026-12-30.10"; // subir en cada publicación
+const VERSION = "2026-12-30.11"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   if (TRIAL) return false;
   try {
     const h = await (await fetch(location.pathname, { cache: "reload" })).text(), v = h.match(/const VERSION = "([^"]+)"/)?.[1];
-    if (v && v !== VERSION && sessionStorage.getItem("v") !== v) { sessionStorage.setItem("v", v); location.reload(); return true; }
+    if (v && v !== VERSION && sessionStorage.getItem("v") !== v) { sessionStorage.setItem("v", v); if (CONV) sessionStorage.setItem("conv", CONV); location.reload(); return true; }
   } catch {}
   return false;
 }
@@ -865,12 +867,12 @@ async function startVoice(withMic) {
       // Menos sensible a ruidos cortos; la interrupción la decide la app solo si la voz se sostiene.
       rt.audio = { input: { turn_detection: { type: "server_vad", threshold: 0.7, prefix_padding_ms: 300, silence_duration_ms: 700, create_response: true, interrupt_response: false } } };
       rt.tools = [{ type: "function", name: "consultar_aira", description: "La inteligencia de AIRA: consulta y ejecuta todo (correos, agenda, fichas, documentos, planillas, historial, conexiones y qué se puede hacer).",
-        parameters: { type: "object", properties: { pedido: { type: "string", description: "Las palabras textuales de la persona, en primera persona, sin resumir ni reinterpretar." } }, required: ["pedido"] } }];
+        parameters: { type: "object", properties: { pedido: { type: "string", description: "Copiá literalmente lo último que DIJO la persona, aunque sea solo «sí», «no» o un número. Nunca escribas una pregunta tuya, ni resumas, ni completes datos que no dijo." } }, required: ["pedido"] } }];
       r.barge = 350;
     }
     if (rt.audio || rt.instructions) emit(r, { type: "session.update", session: rt });
     if (withMic === true && MSGS.length) emit(r, { type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text",
-      text: "Contexto de lo ya conversado. No saludes ni respondas a esto:\n" + MSGS.slice(-8).map((m) => `${m.role === "user" ? "Persona" : "AIRA"}: ${String(m.content).slice(0, 400)}`).join("\n") }] } });
+      text: "Contexto de lo ya conversado. No saludes ni respondas a esto:\n" + MSGS.slice(-20).map((m) => `${m.role === "user" ? "Persona" : "AIRA"}: ${String(m.content).slice(0, 400)}`).join("\n") }] } });
   } catch (e) { listening?.then((m) => m.getTracks().forEach((t) => t.stop())).catch(() => {}); r.pc?.close(); status(); throw e; }
   RT = r; idle(r);
   r.max = setTimeout(() => { if (RT !== r) return;
@@ -1455,28 +1457,41 @@ function reportNodes(r) {
   const k = r.risk, g = r.surgical_eligibility, d = r.display_es ?? {};
   if (!k) return [el("div", "muted", "El motor todavía no devolvió un puntaje.")];
   return [el("p", "", `Bukret Score: ${k.score} · ${LANG === "en" ? k.level : d.risk_level} · IMC ${k.bmi} · Caprini ${k.caprini}`),
-    ...(g ? [el("p", "", `${LANG === "en" ? g.eligibility_status : d.surgical_eligibility}${g.max_surgery_hours ? ` · máx. ${g.max_surgery_hours} h` : ""}`)] : []),
+    ...(g ? [el("p", "", `${LANG === "en" ? g.eligibility_status : ELIGIBILITY[g.eligibility_status] ?? d.surgical_eligibility}${g.max_surgery_hours ? ` · máx. ${g.max_surgery_hours} h` : ""}`)] : []),
     ...(g?.clinical_summary ? [el("p", "", g.clinical_summary)] : []),
     ...(r.recommendations ?? []).map((x) => el("p", "", "• " + x.recommendation)),
     el("div", "muted", LANG === "en" ? r.disclaimer : d.disclaimer)];
 }
 const CLIN_VALUE = { never: "Nunca", occasionally: "Ocasional", light: "Leve", heavy: "Intenso", smoker: "Fumador", liposuction: "Liposucción" };
-const CLIN_DONE = new Map(); // informe ya calculado en esta sesión, para que la tarjeta no vuelva a pedir confirmación
+// La tarjeta es un único elemento por caso: cada turno de voz o texto la reubica sin perder su estado ni un pedido en curso.
+const CLIN_NODE = new Map(), ELIGIBILITY = { suggested_eligible: "Sugerencia: elegible", suggested_eligible_with_restrictions: "Sugerencia: elegible con restricciones", suggested_not_eligible: "Sugerencia: no elegible en las condiciones actuales" };
 function clinicalCard(b64) {
   let input; try { input = JSON.parse(atob(b64)); } catch { return null; }
-  const done = CLIN_DONE.get(input.idempotency_key);
-  if (done) return card("Evaluación clínica", "AIRA Medical", reportNodes(done), "");
+  const key = input.idempotency_key, kept = CLIN_NODE.get(key); if (kept) return kept;
   const rows = Object.entries(input).filter(([k]) => CLIN_LABEL[k]).map(([k, v]) => el("div", "line", el("label", "", `${CLIN_LABEL[k]}: ${v === true ? "Sí" : v === false ? "No" : LANG === "en" ? v : CLIN_VALUE[v] ?? v}`)));
-  const ok = el("input"); ok.type = "checkbox"; const scope = el("div", "muted"), box = el("div", "");
-  let statement = null;
-  api("/app/clinical/scope", "POST", {}).then((r) => { statement = r.statement; if (statement) scope.textContent = LANG === "en" ? statement.en : statement.es; }).catch((e) => toast(e.message));
-  box.append(...rows, el("label", "", ok, " Confirmo los datos: es un caso simulado, sin paciente identificable."), scope,
-    el("div", "send", btn("pill solid", "Confirmar y evaluar", async () => {
-      if (!ok.checked) return toast("Marcá la confirmación del caso.");
-      const r = await api("/app/clinical/run", "POST", { input, caso_simulado: true, declaro: !statement || ok.checked });
-      CLIN_DONE.set(input.idempotency_key, r.report); box.replaceChildren(...reportNodes(r.report));
-    })));
-  return card("Evaluación clínica", "AIRA Medical", [box], "");
+  const box = el("div", "", el("div", "muted", "Cargando…")), node = card("Evaluación clínica", "AIRA Medical", [box], "");
+  CLIN_NODE.set(key, node);
+  const form = (statement) => {
+    // La declaración de alcance de datos se pide una sola vez por profesional; el resto se confirma con un toque.
+    const ok = el("input"); ok.type = "checkbox";
+    const note = el("div", "muted", "Al confirmar declarás que es un caso simulado, sin paciente identificable.");
+    const go = btn("pill solid", "Confirmar y evaluar", async () => {
+      if (statement && !ok.checked) return toast("Marcá la confirmación del caso.");
+      go.textContent = "Evaluando…";
+      try {
+        const r = await api("/app/clinical/run", "POST", { input, caso_simulado: true, declaro: !!statement && ok.checked, conversation_id: CONV });
+        box.replaceChildren(...reportNodes(r.report));
+        if (r.messages) { MSGS = r.messages; rerender(); }
+      } catch (e) { note.textContent = e.message; go.textContent = "Reintentar"; throw e; }
+    });
+    box.replaceChildren(...rows, ...(statement ? [el("label", "", ok, " " + (LANG === "en" ? statement.en : statement.es))] : []), note, el("div", "send", go));
+  };
+  (async () => {
+    const found = (await api("/app/clinical/find", "POST", { key })).report;
+    if (found) return box.replaceChildren(...reportNodes(found));
+    form((await api("/app/clinical/scope", "POST", {})).statement);
+  })().catch((e) => { CLIN_NODE.delete(key); box.replaceChildren(el("div", "muted", e.message)); });
+  return node;
 }
 function assessmentCard(id) {
   const box = el("div", "", el("div", "muted", "Cargando…"));
@@ -1890,6 +1905,7 @@ try { const v = JSON.parse(localStorage.getItem("aira_vuelta") ?? "null");
       if (q.get("confirmar")) askConfirm(q.get("confirmar")); else trouble(q.get("motivo") ?? "", q.get("de") ?? "google");
     }
     rerender(); ready(); if (MSGS.length) toEnd();
+    try { const c = sessionStorage.getItem("conv"); sessionStorage.removeItem("conv"); if (c && !TRIAL) await openConv(c); } catch {}
     if (!TRIAL) { timing("carga", performance.now());
       try { const t = Number(sessionStorage.getItem("t_oauth")); sessionStorage.removeItem("t_oauth"); if (t) timing("vuelta_autorizacion", Date.now() - t); } catch {} }
     if (!TRIAL) try { // si estaba conversando antes de autorizar, la voz vuelve sola (solo con el permiso ya concedido)
