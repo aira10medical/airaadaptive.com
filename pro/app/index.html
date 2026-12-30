@@ -1344,7 +1344,22 @@ function only(v, group) {
   const items = list.map((id) => S[key].find((x) => x.id === id)).filter(Boolean); if (!items.length) return null;
   const node = VIEWS[kind](group, items);
   if (items.length === 1 || (kind === "messages" && items.length <= 3)) node.querySelectorAll("details").forEach((d) => { d.removeAttribute("name"); d.open = true; });
+  const drafts = kind === "messages" ? items.filter((m) => m.status === "borrador" && m.motive === "Correo nuevo" && !m.demo) : [];
+  if (drafts.length > 1) node.append(approveAll(drafts));
   return node;
+}
+/** Aprobación conjunta: primero muestra a quién va cada uno; recién el segundo toque envía. */
+function approveAll(drafts) {
+  const box = el("div", "send"), list = el("div", "muted", "");
+  const to = (m) => String(m.body).match(/^Para: (.*)$/m)?.[1] ?? m.sender;
+  const go = btn("pill solid", `Aprobar y enviar los ${drafts.length}`, async () => {
+    if (!go.dataset.ready) { go.dataset.ready = "1"; list.textContent = drafts.map((m) => `${m.sender} · ${to(m)}`).join("\n"); list.style.whiteSpace = "pre-line"; go.textContent = `Confirmar envío a ${drafts.length}`; return; }
+    go.disabled = true; let sent = 0; const failed = [];
+    for (const m of drafts) { try { const r = await api("/app/approve", "POST", { id: m.id, text: m.draft }); if (r.sent) sent++; } catch { failed.push(m.sender); } }
+    await refresh(); rerender(); toast(`${LANG === "en" ? "Accepted by Gmail" : "Aceptados por Gmail"}: ${sent}${failed.length ? ` · ${LANG === "en" ? "failed" : "fallaron"}: ${failed.join(", ")}` : ""}`);
+  });
+  box.append(list, go);
+  return box;
 }
 const documentsCard = (ids) => card("Documentos", S.accounts?.google_drive ?? "", S.documents?.length ? S.documents.filter((d) => (!ids || ids.includes(d.id)) && /^https:\/\/(docs|drive)\.google\.com\//.test(d.enlace)).map((d) =>
   el("div", "acts", el("span", "", d.nombre), btn("pill", "Abrir", () => open(d.enlace, "_blank", "noopener")))) : [el("div", "muted", "Pedime un documento y lo guardo en tu Drive.")], "");
