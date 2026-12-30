@@ -414,6 +414,17 @@ Abrir planilla|Open spreadsheet
 Todavía no se sincronizó ninguna planilla.|No spreadsheet synced yet.
 Sincronizar con Google Sheets|Sync with Google Sheets
 Publicaciones|Posts
+Evaluación clínica|Clinical assessment
+Informe clínico|Clinical report
+Confirmar y evaluar|Confirm and assess
+ Confirmo los datos: es un caso simulado, sin paciente identificable.| I confirm the data: a simulated case, with no identifiable patient.
+Marcá la confirmación del caso.|Tick the case confirmation.
+Edad|Age
+Peso (kg)|Weight (kg)
+Talla (cm)|Height (cm)
+Tabaquismo|Smoking
+Hipertensión|Hypertension
+Procedimiento|Procedure
 Programada|Scheduled
 Publicando|Publishing
 Publicada|Published
@@ -572,7 +583,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2026-12-30.5"; // subir en cada publicación
+const VERSION = "2026-12-30.6"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   if (TRIAL) return false;
   try {
@@ -589,6 +600,7 @@ const ERR = { pro_required: "Esta función requiere un plan activo.", monthly_li
   bad_attachment: "Adjunto no admitido: imagen, PDF o texto, hasta 4 MB en total.",
   missing_name_column: "La primera fila de la planilla necesita una columna “Nombre”.", empty_sheet: "La planilla no tiene filas para importar.",
   contact_opted_out: "Esa persona pidió la baja: no se envía.", import_consent_required: "Falta tu declaración de autorización para importar.",
+  clinical_confirmation_required: "Falta tu confirmación del caso.", medical_only: "Exclusivo del plan AIRA Medical con matrícula verificada.", dato_no_valido: "Hay un dato fuera de rango.", engine_did_not_return_report: "El motor clínico no respondió. Probá de nuevo.",
   publish_consent_required: "Falta tu autorización para publicar.", unsupported_media: "Instagram acepta fotos JPG y videos MP4.",
   bad_sheet_url: "Pegá la dirección completa de la planilla de Google.", not_connected: "Primero conectá esa aplicación.",
   has_appointments: "Tiene turnos reservados: anulalos antes de eliminar la ficha.", not_found: "No encontré ese registro.", calendar_too_large: "No pude leer todo tu calendario." };
@@ -659,7 +671,7 @@ async function api(path, method = "GET", body, retried = false) {
   if (r.status === 401 && !retried) { const x = await sb.auth.refreshSession().catch(() => null); if (x?.data?.session) return api(path, method, body, true); }
   if (r.status === 401) return location.replace(ORG()["x-aira-org"] ? "../?empresa=aira" : "../");
   if (r.status === 403 && ORG()["x-aira-org"] && j.error === "no_access") return noAccess();
-  if (r.status === 428 && !["import_consent_required", "publish_consent_required"].includes(j.error)) { if (await askConsent()) return api(path, method, body); throw new Error(NO_CONSENT); }
+  if (r.status === 428 && !["import_consent_required", "publish_consent_required", "clinical_confirmation_required"].includes(j.error)) { if (await askConsent()) return api(path, method, body); throw new Error(NO_CONSENT); }
   if (!r.ok) throw new Error(ERR[j.error] ?? "No se pudo completar. Probá de nuevo.");
   return j;
 }
@@ -1399,6 +1411,36 @@ function postsCard(ids) {
     return box;
   }), "");
 }
+/* ── AIRA Medical: el profesional confirma en pantalla; los valores son los que devuelve el motor oficial. ── */
+const CLIN_LABEL = { age: "Edad", weight_kg: "Peso (kg)", height_cm: "Talla (cm)", smoking_status: "Tabaquismo", caprini_total: "Caprini", hypertension: "Hipertensión", procedure_interest: "Procedimiento" };
+function reportNodes(r) {
+  const k = r.risk, g = r.surgical_eligibility, d = r.display_es ?? {};
+  if (!k) return [el("div", "muted", "El motor todavía no devolvió un puntaje.")];
+  return [el("p", "", `Bukret Score: ${k.score} · ${LANG === "en" ? k.level : d.risk_level} · IMC ${k.bmi} · Caprini ${k.caprini}`),
+    ...(g ? [el("p", "", `${LANG === "en" ? g.eligibility_status : d.surgical_eligibility}${g.max_surgery_hours ? ` · máx. ${g.max_surgery_hours} h` : ""}`)] : []),
+    ...(g?.clinical_summary ? [el("p", "", g.clinical_summary)] : []),
+    ...(r.recommendations ?? []).map((x) => el("p", "", "• " + x.recommendation)),
+    el("div", "muted", LANG === "en" ? r.disclaimer : d.disclaimer)];
+}
+function clinicalCard(b64) {
+  let input; try { input = JSON.parse(atob(b64)); } catch { return null; }
+  const rows = Object.entries(input).filter(([k]) => CLIN_LABEL[k]).map(([k, v]) => el("div", "line", el("label", "", `${CLIN_LABEL[k]}: ${v === true ? "Sí" : v === false ? "No" : v}`)));
+  const ok = el("input"); ok.type = "checkbox"; const scope = el("div", "muted"), box = el("div", "");
+  let statement = null;
+  api("/app/clinical/scope", "POST", {}).then((r) => { statement = r.statement; if (statement) scope.textContent = LANG === "en" ? statement.en : statement.es; }).catch((e) => toast(e.message));
+  box.append(...rows, el("label", "", ok, " Confirmo los datos: es un caso simulado, sin paciente identificable."), scope,
+    el("div", "send", btn("pill solid", "Confirmar y evaluar", async () => {
+      if (!ok.checked) return toast("Marcá la confirmación del caso.");
+      const r = await api("/app/clinical/run", "POST", { input, caso_simulado: true, declaro: !statement || ok.checked });
+      box.replaceChildren(...reportNodes(r.report));
+    })));
+  return card("Evaluación clínica", "AIRA Medical", [box], "");
+}
+function assessmentCard(id) {
+  const box = el("div", "", el("div", "muted", "Cargando…"));
+  api("/app/clinical/report", "POST", { id }).then((r) => box.replaceChildren(...reportNodes(r.report))).catch((e) => box.replaceChildren(el("div", "muted", e.message)));
+  return card("Informe clínico", "AIRA Medical", [box], "");
+}
 function only(v, group) {
   const [kind, list] = [v.slice(0, v.indexOf(":")), v.slice(v.indexOf(":") + 1).split(",")];
   if (kind === "documents") return documentsCard(list);
@@ -1428,7 +1470,7 @@ const documentsCard = (ids) => card("Documentos", S.accounts?.google_drive ?? ""
   el("div", "acts", el("span", "", d.nombre), btn("pill", "Abrir", () => open(d.enlace, "_blank", "noopener")))) : [el("div", "muted", "Pedime un documento y lo guardo en tu Drive.")], "");
 const sheetCard = () => card("Google Sheets", "", S.sheet ? sheetInfo(S.sheet) : [el("div", "muted", "Todavía no se sincronizó ninguna planilla.")], "");
 function aiNode(m, i) {
-  const n = el("div", "ai", rich(m.content), ...(m.done ?? []).map((d) => el("div", "muted", d)));
+  const n = el("div", "ai", rich(m.content), ...(m.done ?? []).map((d) => { const x = rich(d); x.className = "muted"; return x; }));
   const last = i === MSGS.length - 1;
   n.append(el("div", "tools",
     icon("copy", "Copiar", () => copy(m.content)),
@@ -1436,7 +1478,7 @@ function aiNode(m, i) {
     rating(`conv:${CONV}:${i}`), reader(() => m.content),
     last && !m.wrote && !MSGS[i - 1]?.files?.length ? icon("redo", "Regenerar", () => ask({ regenerate: true })) : null));
   (m.show ?? []).forEach((v) => {
-    const node = v.startsWith("connect:") ? connectCard(v.slice(8)) : v.startsWith("delete:") ? deleteCard(v.slice(7)) : v.startsWith("export:") ? exportCard(v.slice(7)) : v === "sheet" ? sheetCard() : v === "documents" ? documentsCard() : v.includes(":") ? only(v, `g${i}-${v}`) : VIEWS[v === "channels" ? "connectors" : v]?.(`g${i}-${v}`);
+    const node = v.startsWith("clinical:") ? clinicalCard(v.slice(9)) : v.startsWith("assessment:") ? assessmentCard(v.slice(11)) : v.startsWith("connect:") ? connectCard(v.slice(8)) : v.startsWith("delete:") ? deleteCard(v.slice(7)) : v.startsWith("export:") ? exportCard(v.slice(7)) : v === "sheet" ? sheetCard() : v === "documents" ? documentsCard() : v.includes(":") ? only(v, `g${i}-${v}`) : VIEWS[v === "channels" ? "connectors" : v]?.(`g${i}-${v}`);
     if (node) n.append(node);
   });
   return n;
@@ -1450,6 +1492,7 @@ function rich(text) {
     const url = parts[i + 2]; if (!url) continue;
     let host = ""; try { host = new URL(url).hostname; } catch { p.append(url); continue; }
     const a = el("a", "pill", /^(docs|drive|sheets)\.google\.com$/.test(host) ? (LANG === "en" ? "Open" : "Abrir") : (LANG === "en" ? "Open " : "Abrir ") + host);
+    if (url.includes("/export?format=xlsx")) a.textContent = "Excel"; else if (url.includes("/export?format=csv")) a.textContent = "CSV";
     a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; p.append(a);
   }
   return p;
