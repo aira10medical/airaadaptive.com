@@ -584,7 +584,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2026-12-30.8"; // subir en cada publicación
+const VERSION = "2026-12-30.9"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   if (TRIAL) return false;
   try {
@@ -1392,7 +1392,7 @@ function postsCard(ids) {
   const STATE = { borrador: "Borrador", programado: "Programada", publicando: "Publicando", publicado: "Publicada", fallido: "No se publicó" };
   return card("Publicaciones", items.length, items.map((p) => {
     const media = el("div", "send", ...p.media.map((m) => { const x = el(m.video ? "video" : "img"); x.src = m.url; x.style.maxWidth = "160px"; x.style.borderRadius = "8px"; if (m.video) x.controls = true; else x.alt = ""; return x; }));
-    const box = el("div", "", el("div", "muted", `Instagram · ${p.kind} · ${STATE[p.status] ?? p.status}${p.scheduled_at ? ` · ${day(p.scheduled_at)} ${hour(p.scheduled_at)}` : ""}`), media, el("p", "", p.caption));
+    const box = el("div", "", el("div", "muted", `Instagram · ${p.media[0]?.story ? "story" : p.kind} · ${STATE[p.status] ?? p.status}${p.scheduled_at ? ` · ${day(p.scheduled_at)} ${hour(p.scheduled_at)}` : ""}`), media, el("p", "", p.caption));
     if (p.error) box.append(el("div", "muted", p.error));
     if (p.permalink) { const a = el("a", "pill", "Ver en Instagram"); a.href = p.permalink; a.target = "_blank"; a.rel = "noopener"; box.append(a); }
     if (["borrador", "fallido", "programado"].includes(p.status)) {
