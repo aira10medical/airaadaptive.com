@@ -144,7 +144,7 @@ body.calling #mic,body.calling #voice,body.calling #hint{display:none!important}
       <div id="files"></div>
       <div id="line">
         <button class="ico" id="attach" type="button" data-i="plus" aria-label="Adjuntar imagen, PDF o texto" title="Adjuntar"></button>
-        <input id="file" type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,text/plain,.csv,.xlsx" hidden>
+        <input id="file" type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,text/plain,video/mp4,video/quicktime,.csv,.xlsx" hidden>
         <textarea id="text" rows="1" placeholder="Preguntale a AIRA" aria-label="Mensaje para AIRA" maxlength="2000"></textarea>
         <button class="ico" id="mic" type="button" data-i="mic" aria-label="Dictar" title="Dictar" aria-pressed="false" hidden></button>
         <button class="ico" id="voice" type="button" data-i="wave" aria-label="Conversación por voz" title="Conversación por voz" aria-pressed="false" hidden></button>
@@ -413,6 +413,23 @@ Buscar aplicación|Search apps
 Abrir planilla|Open spreadsheet
 Todavía no se sincronizó ninguna planilla.|No spreadsheet synced yet.
 Sincronizar con Google Sheets|Sync with Google Sheets
+Publicaciones|Posts
+Programada|Scheduled
+Publicando|Publishing
+Publicada|Published
+No se publicó|Not published
+Ver en Instagram|View on Instagram
+ Tengo autorización para publicar este contenido y de quienes aparecen.| I am authorised to publish this content and by the people shown.
+Aprobar y publicar|Approve and publish
+Aprobar y programar|Approve and schedule
+Marcá la autorización para publicar.|Tick the authorisation to publish.
+Publicada y verificada.|Published and verified.
+Instagram la está procesando.|Instagram is processing it.
+El video supera los 50 MB.|The video exceeds 50 MB.
+Subiendo el video…|Uploading the video…
+No se pudo subir el video.|The video could not be uploaded.
+Falta tu autorización para publicar.|Your authorisation to publish is needed.
+Instagram acepta fotos JPG y videos MP4.|Instagram accepts JPG photos and MP4 videos.
  Declaro que tengo autorización para tratar estos datos, o que son ficticios.| I declare that I am authorised to process this data, or that it is fictitious.
 Marcá la declaración para importar.|Tick the declaration to import.
 Esa persona pidió la baja: no se envía.|That person opted out: nothing is sent.
@@ -555,7 +572,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2026-12-30.4"; // subir en cada publicación
+const VERSION = "2026-12-30.5"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   if (TRIAL) return false;
   try {
@@ -572,6 +589,7 @@ const ERR = { pro_required: "Esta función requiere un plan activo.", monthly_li
   bad_attachment: "Adjunto no admitido: imagen, PDF o texto, hasta 4 MB en total.",
   missing_name_column: "La primera fila de la planilla necesita una columna “Nombre”.", empty_sheet: "La planilla no tiene filas para importar.",
   contact_opted_out: "Esa persona pidió la baja: no se envía.", import_consent_required: "Falta tu declaración de autorización para importar.",
+  publish_consent_required: "Falta tu autorización para publicar.", unsupported_media: "Instagram acepta fotos JPG y videos MP4.",
   bad_sheet_url: "Pegá la dirección completa de la planilla de Google.", not_connected: "Primero conectá esa aplicación.",
   has_appointments: "Tiene turnos reservados: anulalos antes de eliminar la ficha.", not_found: "No encontré ese registro.", calendar_too_large: "No pude leer todo tu calendario." };
 const ICONS = {
@@ -641,7 +659,7 @@ async function api(path, method = "GET", body, retried = false) {
   if (r.status === 401 && !retried) { const x = await sb.auth.refreshSession().catch(() => null); if (x?.data?.session) return api(path, method, body, true); }
   if (r.status === 401) return location.replace(ORG()["x-aira-org"] ? "../?empresa=aira" : "../");
   if (r.status === 403 && ORG()["x-aira-org"] && j.error === "no_access") return noAccess();
-  if (r.status === 428 && j.error !== "import_consent_required") { if (await askConsent()) return api(path, method, body); throw new Error(NO_CONSENT); }
+  if (r.status === 428 && !["import_consent_required", "publish_consent_required"].includes(j.error)) { if (await askConsent()) return api(path, method, body); throw new Error(NO_CONSENT); }
   if (!r.ok) throw new Error(ERR[j.error] ?? "No se pudo completar. Probá de nuevo.");
   return j;
 }
@@ -1355,9 +1373,36 @@ function sheetInfo(x) {
   return [a, el("div", "muted", `Última sincronización: ${stamp(x.at)}`), el("div", "muted", `${x.imported} importadas (${x.created} nuevas) · ${x.exported} exportadas · ${x.records} fichas`)];
 }
 /** Solo los elementos pedidos: "correos tales", "estas dos fichas". Uno solo se muestra abierto. */
+/** Vista previa de publicaciones: publicar es siempre un toque de la persona, con su declaración. */
+function postsCard(ids) {
+  const items = ids.map((id) => (S.posts ?? []).find((p) => p.id === id)).filter(Boolean); if (!items.length) return null;
+  const STATE = { borrador: "Borrador", programado: "Programada", publicando: "Publicando", publicado: "Publicada", fallido: "No se publicó" };
+  return card("Publicaciones", items.length, items.map((p) => {
+    const media = el("div", "send", ...p.media.map((m) => { const x = el(m.video ? "video" : "img"); x.src = m.url; x.style.maxWidth = "160px"; x.style.borderRadius = "8px"; if (m.video) x.controls = true; else x.alt = ""; return x; }));
+    const box = el("div", "", el("div", "muted", `Instagram · ${p.kind} · ${STATE[p.status] ?? p.status}${p.scheduled_at ? ` · ${day(p.scheduled_at)} ${hour(p.scheduled_at)}` : ""}`), media, el("p", "", p.caption));
+    if (p.error) box.append(el("div", "muted", p.error));
+    if (p.permalink) { const a = el("a", "pill", "Ver en Instagram"); a.href = p.permalink; a.target = "_blank"; a.rel = "noopener"; box.append(a); }
+    if (["borrador", "fallido", "programado"].includes(p.status)) {
+      const ok = el("input"); ok.type = "checkbox";
+      const row = el("div", "send", btn("pill", "Descartar", async () => { await api("/app/post/discard", "POST", { id: p.id }); await refresh(); rerender(); }));
+      if (p.status !== "programado") {
+        box.append(el("label", "", ok, " Tengo autorización para publicar este contenido y de quienes aparecen."));
+        row.append(btn("pill solid", p.scheduled_at ? "Aprobar y programar" : "Aprobar y publicar", async () => {
+          if (!ok.checked) return toast("Marcá la autorización para publicar.");
+          const r = await api("/app/post/approve", "POST", { id: p.id, declaro: true });
+          toast(r.status === "publicado" ? "Publicada y verificada." : r.status === "programado" ? "Programada." : r.status === "publicando" ? "Instagram la está procesando." : r.error);
+          await refresh(); rerender();
+        }));
+      }
+      box.append(row);
+    }
+    return box;
+  }), "");
+}
 function only(v, group) {
   const [kind, list] = [v.slice(0, v.indexOf(":")), v.slice(v.indexOf(":") + 1).split(",")];
   if (kind === "documents") return documentsCard(list);
+  if (kind === "posts") return postsCard(list);
   const key = { patients: "patients", messages: "messages", agenda: "appointments" }[kind]; if (!key) return null;
   const items = list.map((id) => S[key].find((x) => x.id === id)).filter(Boolean); if (!items.length) return null;
   const node = VIEWS[kind](group, items);
@@ -1620,6 +1665,16 @@ $("file").onchange = async () => {
   for (const f of [...$("file").files]) {
     if (FILES.length >= 3 || FILES.reduce((a, x) => a + x.data.length, 0) + f.size * 1.34 > 6e6) { toast(ERR.bad_attachment); break; }
     let source = f, type = f.type;
+    if (/^video\//.test(f.type)) { // los videos se suben directo, sin pasar por la conversación
+      if (f.size > 52428800) { toast("El video supera los 50 MB."); continue; }
+      try {
+        toast("Subiendo el video…");
+        const m = await api("/app/media", "POST", { type });
+        if (!(await fetch(m.upload, { method: "PUT", headers: { "Content-Type": type }, body: f })).ok) throw new Error("No se pudo subir el video.");
+        FILES.push({ name: f.name, type, url: m.url, data: "" });
+      } catch (e) { toast(e.message); }
+      continue;
+    }
     if (/\.(csv|xlsx)$/i.test(f.name)) { // las planillas viajan como texto CSV
       try { source = new Blob([(await readSheet(f)).map((r) => Array.from(r, (v) => `"${String(v ?? "").replaceAll('"', '""')}"`).join(";")).join("\n")]); type = "text/plain"; }
       catch (e) { toast(e.message); continue; }
