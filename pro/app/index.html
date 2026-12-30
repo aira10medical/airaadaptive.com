@@ -166,10 +166,11 @@ nav.mini{width:58px} nav.mini .navbtn{justify-content:center;padding:9px 0} nav.
 <dialog id="panel" class="small"></dialog>
 <input id="sheet" type="file" accept=".xlsx,.csv" hidden>
 <div id="toast" role="status" hidden></div>
-<script src="trial.js?v=9"></script>
+<script src="trial.js?v=10"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 const URL_ = "https://xdofwnncvhgdcsxlslci.supabase.co", KEY = "sb_publishable_nw9_aFTrH39QTL7Qcy6wgA_myxCRuF7";
+const NEAR = "?forceFunctionRegion=us-east-1"; // la función corre junto a la base: cada consulta deja de cruzar el continente
 const sb = supabase.createClient(URL_, KEY), $ = (i) => document.getElementById(i);
 // Prueba gratuita (/probar/): esta misma aplicación con datos ficticios. La clave del titular llega en el fragmento y se quita.
 const TRIAL = new URLSearchParams(location.search).has("demo");
@@ -527,7 +528,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2026-12-29.10"; // subir en cada publicación
+const VERSION = "2026-12-29.11"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   if (TRIAL) return false;
   try {
@@ -598,14 +599,18 @@ function askConsent() {
     document.body.append(d); d.showModal();
   });
 }
+/** Si hay que volver a ingresar, se recuerda qué autorización quedó a medio confirmar. */
+function keepReturn() { try { if (/[?&](confirmar|canal)=/.test(location.search)) localStorage.setItem("aira_vuelta", JSON.stringify({ q: location.search, at: Date.now() })); } catch {} }
 const NO_CONSENT = "Sin tu autorización no proceso datos reales. Cuando quieras, la aceptás y seguimos.";
-async function api(path, method = "GET", body) {
+async function api(path, method = "GET", body, retried = false) {
   if (!TRIAL && method === "POST" && INGEST.test(path) && CONSENT && !CONSENT.ok && !(await askConsent())) throw new Error(NO_CONSENT);
   if (TRIAL) return AiraTrial.api(path, method, body, MSGS.filter((x) => !(x.role === "user" && x.content === body?.text)));
   const { data } = await sb.auth.getSession();
+  if (!data.session) keepReturn();
   if (!data.session) return location.replace(ORG()["x-aira-org"] ? "../?empresa=aira" : "../");
-  const r = await fetch(`${URL_}/functions/v1/aira-pro${path}`, { method, headers: { apikey: KEY, Authorization: `Bearer ${data.session.access_token}`, "Content-Type": "application/json", ...ORG() }, body: body && JSON.stringify(body) });
+  const r = await fetch(`${URL_}/functions/v1/aira-pro${path}${NEAR}`, { method, headers: { apikey: KEY, Authorization: `Bearer ${data.session.access_token}`, "Content-Type": "application/json", ...ORG() }, body: body && JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && !retried) { const x = await sb.auth.refreshSession().catch(() => null); if (x?.data?.session) return api(path, method, body, true); }
   if (r.status === 401) return location.replace(ORG()["x-aira-org"] ? "../?empresa=aira" : "../");
   if (r.status === 403 && ORG()["x-aira-org"] && j.error === "no_access") return noAccess();
   if (r.status === 428) { if (await askConsent()) return api(path, method, body); throw new Error(NO_CONSENT); }
@@ -699,7 +704,7 @@ async function onEvent(r, ev) {
   } else if (ev.type === "error") console.log("voz", ev.error?.code, ev.error?.message);
 }
 /* ── Voz en la prueba gratuita ── */
-const DEMO_VOICE = URL_ + "/functions/v1/aira-pro/demo/voice";
+const DEMO_VOICE = URL_ + "/functions/v1/aira-pro/demo/voice" + NEAR;
 async function trialAuth() { const { data } = await sb.auth.getSession(), h = { "Content-Type": "application/json" }; if (data.session) h.Authorization = "Bearer " + data.session.access_token; return h; }
 const demoUsage = (r) => { if (r.callId && r.usage) fetch(DEMO_VOICE, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usage: { id: r.callId, seconds: (Date.now() - r.start) / 1000, ...r.usage } }), keepalive: true }).catch(() => {}); };
 const ownerKey = () => { try { return localStorage.getItem("aira_owner") || undefined; } catch {} };
@@ -760,10 +765,12 @@ async function startVoice(withMic) {
   const t0 = performance.now();
   stopVoice(); REC?.stop(); status("Conectando la voz…");
   const r = { usage: { input_audio: 0, input_text: 0, cached: 0, output_audio: 0, output_text: 0 }, audio: new Audio() };
+  const session = TRIAL ? Promise.resolve({}) : api("/app/voice/session", "POST", { kind: withMic ? "conversacion" : "lectura" });
+  session.catch(() => {}); // se atiende más abajo
   if (withMic) r.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   try {
     status("Conectando la voz…");
-    const t = TRIAL ? {} : await api("/app/voice/session", "POST", { kind: withMic ? "conversacion" : "lectura" });
+    const t = await session;
     r.id = t.id; r.start = Date.now(); r.audio.autoplay = true; r.pc = new RTCPeerConnection();
     r.pc.ontrack = (e) => (r.audio.srcObject = e.streams[0]);
     if (r.mic) r.pc.addTrack(r.mic.getAudioTracks()[0], r.mic); else r.pc.addTransceiver("audio", { direction: "recvonly" });
@@ -798,9 +805,18 @@ async function startVoice(withMic) {
 function keepAlive(r) {
   const s = r.pc.connectionState; clearTimeout(r.lost);
   if (RT !== r) return;
-  if (s === "failed") { timing("voz_error", 0, "failed"); stopVoice("Se cortó la voz."); }
+  if (s === "failed") { timing("voz_error", 0, "failed"); const again = !!r.mic && !TRIAL && Date.now() - RECONNECTED > 60000; stopVoice(again ? "" : "Se cortó la voz.");
+    if (again) { RECONNECTED = Date.now(); talk(); } }
   else if (s === "disconnected") { status("Reconectando…"); r.lost = setTimeout(() => { if (RT === r && r.pc.connectionState !== "connected") { timing("voz_error", 8000, "disconnected"); stopVoice("Se cortó la voz."); } }, 8000); }
   else if (s === "connected" && r.mic) status("Manos libres: hablá cuando quieras.");
+}
+let RECONNECTED = 0;
+/** Abre la conversación por voz (botón, reconexión o vuelta de una autorización). */
+async function talk() {
+  setDict(false); $("voice").disabled = true; $("voice").setAttribute("aria-pressed", true); status("Conectando la voz…");
+  try { await startVoice(true); paintMic(); $("voice").setAttribute("aria-pressed", true); status("Manos libres: hablá cuando quieras. Voz generada por IA · usá datos ficticios."); }
+  catch (e) { $("voice").setAttribute("aria-pressed", false); status(); timing("voz_error", 0, `${e.name}: ${e.message}`); toast(e.name === "NotAllowedError" ? "Permití el micrófono para conversar por voz." : e.message); }
+  finally { $("voice").disabled = false; }
 }
 function timing(step, ms, detail = "") { if (!TRIAL && S) api("/app/timing", "POST", { step, ms, detail }).catch(() => {}); }
 async function readAloud(text) {
@@ -1033,8 +1049,8 @@ async function resumeTrial() {
   const { error } = await sb.auth.verifyOtp({ token_hash: m[2], type: "email" });
   if (error) return toast("El enlace venció o ya se usó. Pedí uno nuevo con «guardar mi trabajo».");
   const h = await trialAuth();
-  await fetch(`${URL_}/functions/v1/aira-pro/confirmed`, { method: "POST", headers: { ...h, apikey: KEY } }).catch(() => {});
-  const r = await fetch(`${URL_}/functions/v1/aira-pro/trial/restore`, { method: "POST", headers: { ...h, apikey: KEY }, body: JSON.stringify({ id: m[1] }) });
+  await fetch(`${URL_}/functions/v1/aira-pro/confirmed${NEAR}`, { method: "POST", headers: { ...h, apikey: KEY } }).catch(() => {});
+  const r = await fetch(`${URL_}/functions/v1/aira-pro/trial/restore${NEAR}`, { method: "POST", headers: { ...h, apikey: KEY }, body: JSON.stringify({ id: m[1] }) });
   if (!r.ok) return toast("No encontré ese guardado.");
   const t = await r.json(); TRIAL_INFO = { business: t.business, name: t.name };
   try { localStorage.setItem("aira_trial", JSON.stringify(t)); if (t.plan) localStorage.setItem("aira_plan", t.plan); } catch {}
@@ -1281,7 +1297,7 @@ function guide(content, actions = []) {
   EXTRA.length = 0; MSGS = [...MSGS.filter((m) => !m.guide), { role: "assistant", content, actions, local: true, guide: true }]; rerender();
   if (RT) emit(RT, { type: "response.create", response: { instructions: (LANG === "en" ? "Say only: " : "Decí solamente: ") + content } });
 }
-const connect = async (channel) => { try { toast(LANG === "en" ? "Opening the authorization…" : "Abriendo la autorización…"); try { sessionStorage.setItem("t_oauth", String(Date.now())); } catch {} location.assign((await api(`/connect/${channel}`, "POST")).url); } catch (e) { trouble("connector_not_configured", channel); } };
+const connect = async (channel) => { try { toast(LANG === "en" ? "Opening the authorization…" : "Abriendo la autorización…"); try { sessionStorage.setItem("t_oauth", String(Date.now())); if (RT?.mic) sessionStorage.setItem("voz", "1"); } catch {} location.assign((await api(`/connect/${channel}`, "POST")).url); } catch (e) { trouble("connector_not_configured", channel); } };
 async function trouble(code, channel) {
   const en = LANG === "en", h = await api("/app/connect/help", "POST", { code, channel, lang: LANG }).catch(() => ({ text: en ? "Let's try again." : "Probemos otra vez.", actions: ["retry"] }));
   const to = ["instagram", "google_drive"].includes(channel) ? channel : "google";
@@ -1404,8 +1420,10 @@ function feed() {
   $("feed").replaceChildren(...(out.length ? out : [el("div", "muted", "Sin novedades.")]));
   $("sideBtn").querySelector(".dot")?.remove(); if (urgent.length) $("sideBtn").append(el("span", "dot"));
 }
+let PRELOADED = null;
 async function refresh() {
-  S = await api("/app/state");
+  const first = PRELOADED; PRELOADED = null;
+  S = await (first ?? api("/app/state"));
   meter(S.usage);
   loadMeta();
   $("who").textContent = S.config.practice_name ?? "";
@@ -1481,7 +1499,8 @@ async function ask({ text = "", regenerate = false, voz = false }) {
     const t0 = performance.now();
     const r = await api("/app/chat", "POST", { text, regenerate, lang: LANG, voz: voz || !!RT?.mic, attachments: files, conversation_id: CONV, now, tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
     timing(voz || RT?.mic ? "respuesta_voz" : "respuesta_texto", performance.now() - t0);
-    CONV = r.conversation_id; MSGS = r.messages; await refresh(); if (TRIAL) navigation(); rerender(); toEnd();
+    CONV = r.conversation_id; MSGS = r.messages; rerender(); toEnd(); // la respuesta se ve y se oye apenas llega
+    refresh().then(() => { if (TRIAL) navigation(); rerender(); toEnd(); }).catch(() => {});
     (MSGS.at(-1).show ?? []).filter((v) => v.startsWith("export:")).forEach((v) => download(v.slice(7)));
     return MSGS.at(-1).content;
   } catch (e) { MSGS = before; if (!regenerate) { $("text").value = text; FILES = files; chips(); grow(); } rerender(); toast(e.message); }
@@ -1516,10 +1535,7 @@ if (window.RTCPeerConnection && navigator.mediaDevices?.getUserMedia) {
   $("voice").hidden = false;
   $("voice").onclick = async () => {
     if (RT?.mic) return stopVoice();
-    setDict(false); $("voice").disabled = true;
-    try { await startVoice(true); paintMic(); $("voice").setAttribute("aria-pressed", true); status("Manos libres: hablá cuando quieras. Voz generada por IA · usá datos ficticios."); }
-    catch (e) { timing("voz_error", 0, `${e.name}: ${e.message}`); toast(e.name === "NotAllowedError" ? "Permití el micrófono para conversar por voz." : e.message); }
-    finally { $("voice").disabled = false; }
+    await talk();
   };
 }
 
@@ -1586,19 +1602,23 @@ function trialChrome() {
   (async () => { const r = await fetch(DEMO_VOICE, { method: "POST", headers: await trialAuth(), body: JSON.stringify({ check: true, owner: ownerKey() }) });
     if (r.ok && (await r.json()).owner) { $("mode").textContent = "Modo titular"; $("who").textContent = "Modo titular"; } })().catch(() => {});
 }
+try { const v = JSON.parse(localStorage.getItem("aira_vuelta") ?? "null");
+  if (v && !location.search && Date.now() - v.at < 9 * 60000) history.replaceState(null, "", location.pathname + v.q); } catch {}
 (async () => {
   try {
     if (await fresh()) return;
     if (TRIAL && !location.hash.startsWith("#guardado=")) {
       const { data } = await sb.auth.getSession();
       if (data.session) { // quien ya tiene su cuenta activa entra a su cuenta, no a la prueba
-        const r = await fetch(`${URL_}/functions/v1/aira-pro/me`, { headers: { apikey: KEY, Authorization: `Bearer ${data.session.access_token}` } }).catch(() => null);
+        const r = await fetch(`${URL_}/functions/v1/aira-pro/me${NEAR}`, { headers: { apikey: KEY, Authorization: `Bearer ${data.session.access_token}` } }).catch(() => null);
         if (r?.ok && (await r.json()).active) return location.replace("./");
       }
     }
     if (TRIAL) { AiraTrial.lang = LANG; AiraTrial.reset(); DEMO = true; $("voice").hidden = true; $("attach").hidden = true; }
     else {
-      const me = await api("/me");
+      const early = api("/app/state"); early.catch(() => {});
+      const me = await api("/me"); PRELOADED = early;
+      try { localStorage.removeItem("aira_vuelta"); } catch {}
       if (!me.active) return location.replace("../");
       DEMO = me.env === "sandbox";
       HQ = me.hq ?? ""; CORP = me.google_account ?? ""; CONSENT = me.consent ?? null;
@@ -1618,6 +1638,8 @@ function trialChrome() {
     rerender(); ready();
     if (!TRIAL) { timing("carga", performance.now());
       try { const t = Number(sessionStorage.getItem("t_oauth")); sessionStorage.removeItem("t_oauth"); if (t) timing("vuelta_autorizacion", Date.now() - t); } catch {} }
+    if (!TRIAL) try { // si estaba conversando antes de autorizar, la voz vuelve sola (solo con el permiso ya concedido)
+      if (sessionStorage.getItem("voz")) { sessionStorage.removeItem("voz"); navigator.permissions?.query({ name: "microphone" }).then((p) => { if (p.state === "granted") talk(); }).catch(() => {}); } } catch {}
     const pull = async () => { if (TRIAL || document.hidden || BUSY || !S.connections.length) return; try { if ((await api("/app/sync", "POST")).nuevos) { await refresh(); rerender(); } } catch {} };
     pull(); setInterval(pull, 180000);
   } catch (e) { toast(e.message); }

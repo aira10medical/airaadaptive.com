@@ -2,7 +2,7 @@
 // Nada de acá lee ni escribe datos reales. Lo único que sale a la red es la adaptación (/demo) y la voz (/demo/voice).
 window.AiraTrial = (function () {
   "use strict";
-  var BASE = "https://xdofwnncvhgdcsxlslci.supabase.co/functions/v1/aira-pro";
+  var BASE = "https://xdofwnncvhgdcsxlslci.supabase.co/functions/v1/aira-pro", NEAR = "?forceFunctionRegion=us-east-1";
   var en = false, talk = {}, adapted = false;
   var L = function (es, eng) { return en ? eng : es; };
   var at = function (days, hour, min) { var d = new Date(); d.setDate(d.getDate() + days); d.setHours(hour, min || 0, 0, 0); return d.toISOString(); };
@@ -34,7 +34,7 @@ window.AiraTrial = (function () {
 
   /** Adapta la demostración a lo que la persona cuenta (motor Chameleon real, sin guardar nada). */
   async function adapt(text) {
-    var r = await fetch(BASE + "/demo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state: talk, text: text, lang: en ? "en" : "es" }) });
+    var r = await fetch(BASE + "/demo" + NEAR, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state: talk, text: text, lang: en ? "en" : "es" }) });
     if (!r.ok) throw new Error(L("Probemos otra vez.", "Let's try again."));
     var j = await r.json();
     if (!j.done) { talk = j.state; return j.say; }
@@ -74,7 +74,7 @@ window.AiraTrial = (function () {
     var vid = "";
     try { vid = localStorage.getItem("aira_vid") || crypto.randomUUID(); localStorage.setItem("aira_vid", vid); } catch (e) {}
     if (/[\w.+-]+@[\w-]+\.\w{2,}|(?:\+?\d[\s().-]?){9,}/.test(text)) return { realData: true }; // no sale del navegador
-    var r = await fetch(BASE + "/demo/chat", { method: "POST", headers: { "Content-Type": "application/json" },
+    var r = await fetch(BASE + "/demo/chat" + NEAR, { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text: text, history: history, plan: plan, visitor: vid, lang: en ? "en" : "es" }) });
     var j = await r.json().catch(function () { return {}; });
     if (r.status === 429) return j.error === "free_credits_used" ? { exhausted: true } : { busy: true };
@@ -82,15 +82,15 @@ window.AiraTrial = (function () {
     return j;
   }
   async function catalog() {
-    var r = await fetch(BASE + "/plans"); return r.json();
+    var r = await fetch(BASE + "/plans" + NEAR); return r.json();
   }
 
   function track(event, plan) {
-    fetch(BASE + "/demo/event", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ event: event, plan: plan }), keepalive: true }).catch(function () {});
+    fetch(BASE + "/demo/event" + NEAR, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ event: event, plan: plan }), keepalive: true }).catch(function () {});
   }
 
   async function post(path, body) {
-    var r = await fetch(BASE + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    var r = await fetch(BASE + path + NEAR, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     var j = await r.json().catch(function () { return {}; }); j.ok_ = r.ok; return j;
   }
 
