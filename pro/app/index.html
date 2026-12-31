@@ -96,6 +96,7 @@ dialog.small .send:last-child{position:sticky;bottom:-18px;background:var(--pane
 #hello.live #orb{animation-duration:2.2s;box-shadow:0 0 90px #8fb0f088}
 nav{transition:width .18s}
 .navbtn span{overflow:hidden;text-overflow:ellipsis}
+.line b+.muted{margin-left:8px}
 .assess table{border-collapse:collapse;width:100%}.assess td,.assess th{border-bottom:1px solid var(--line);padding:6px;text-align:left}.assess tbody tr,.assess tr{cursor:pointer}
 .assess .tarjeta{border:1px solid var(--line);border-radius:10px;padding:12px;margin:12px 0}.assess .fila{display:flex;justify-content:space-between;gap:12px}.assess .aviso{color:#a00}
 nav.mini{width:58px} nav.mini .navbtn{justify-content:center;padding:9px 0} nav.mini .navbtn span,nav.mini #history,nav.mini .foot,nav.mini .soon{display:none}
@@ -208,6 +209,7 @@ Redes sociales|Social media
 Gestionado en Metricool|Managed in Metricool
 Abrir Metricool|Open Metricool
 Seguimiento|Follow-up
+Hoy|Today
 Automatizaciones|Automations
 Informes|Reports
 Conexiones|Connections
@@ -783,7 +785,7 @@ async function trialCall(r) {
   r.callId = j.id; r.limit = j.seconds;
   await r.pc.setRemoteDescription({ type: "answer", sdp: j.sdp });
 }
-const MODULES_ES = { aira: "aira", agenda: "agenda", clientes: "patients", mensajes: "messages", ventas: "sales", seguimiento: "tasks", automatizaciones: "automations", informes: "reports", conexiones: "connectors", configuracion: "settings" };
+const MODULES_ES = { hoy: "hoy", aira: "aira", agenda: "agenda", clientes: "patients", mensajes: "messages", ventas: "sales", seguimiento: "tasks", automatizaciones: "automations", informes: "reports", conexiones: "connectors", configuracion: "settings" };
 const tool = (name, description, properties, required = []) => ({ type: "function", name, description, parameters: { type: "object", properties, required } });
 const text_ = { type: "string" };
 function trialSession(r) {
@@ -1000,6 +1002,9 @@ function assessView() {
 }
 const VIEWS = {
   assess: () => assessView(),
+  hoy: () => { const list = S.hoy ?? S.patients.filter((p) => p.next_step && p.stage !== "cerrado").map((p) => ({ titulo: p.name, detalle: p.next_step }));
+    return card(LANG === "en" ? "Today" : "Hoy", `${list.length}`, list.length ? [...list.map((i) => el("div", "line", el("b", "", i.titulo), el("span", "muted", (i.urgente ? "⚠ " : "") + i.detalle))),
+      el("p", "muted", LANG === "en" ? "Tell AIRA what changed, by voice or text. You can correct several items at once." : "Contale a AIRA qué cambió, por voz o texto. Podés corregir varios asuntos de una vez.")] : [], LANG === "en" ? "Nothing needs you today." : "Hoy no hay nada pendiente."); },
   platform: () => { const p = PLATFORM ?? { orgs: [], totals: { orgs: 0, paying: 0, mrr_usd: 0 } };
     return card("Plataforma", "", [el("div", "muted", `${p.totals.orgs} organizaciones · ${p.totals.paying} de pago · USD ${p.totals.mrr_usd} por mes`),
       ...p.orgs.map((o) => el("div", "line", el("span", "", o.business || o.email), el("span", "sp"), el("span", "muted", [o.plan, `${o.clients} clientes`, `${o.actions} acciones`, ...(o.connections.length ? [`${o.connections.length} conexiones`] : [])].join(" · ")))),
@@ -1347,9 +1352,9 @@ function firstSteps() {
   if (!HQ && !S.connections.includes("whatsapp")) out.push(btn("pill", "Conectar WhatsApp", whatsappDialog));
   return out;
 }
-const ITEMS = { platform: ["sales", "Plataforma", "platform"], aira: ["wave", "AIRA"], automations: ["redo", "Automatizaciones", "automations"], reports: ["doc", "Informes", "reports"], new: ["edit", "Nuevo"], inbox: ["inbox", "Mensajes", "messages"], agenda: ["cal", "Agenda", "agenda"], clients: ["user", "Clientes", "patients"], connectors: ["grid", "Conexiones", "connectors"],
+const ITEMS = { platform: ["sales", "Plataforma", "platform"], hoy: ["tasks", "Hoy", "hoy"], aira: ["wave", "AIRA"], automations: ["redo", "Automatizaciones", "automations"], reports: ["doc", "Informes", "reports"], new: ["edit", "Nuevo"], inbox: ["inbox", "Mensajes", "messages"], agenda: ["cal", "Agenda", "agenda"], clients: ["user", "Clientes", "patients"], connectors: ["grid", "Conexiones", "connectors"],
   sales: ["bars", "Ventas", "sales"], services: ["doc", "Servicios", "services"], tasks: ["tasks", "Seguimiento", "tasks"], documents: ["doc", "Documentos", "documents"], settings: ["gear", "Configuración"] };
-const defaultSide = () => ["aira", "agenda", "clients", "inbox", "sales", "tasks", "automations", "reports", "connectors", ...(HQ === "owner" ? ["platform"] : []), "settings"];
+const defaultSide = () => ["hoy", "aira", "agenda", "clients", "inbox", "sales", "tasks", "automations", "reports", "connectors", ...(HQ === "owner" ? ["platform"] : []), "settings"];
 const SUMMARY_NAMES = { today: "Turnos de hoy", opportunities: "Oportunidades", attention: "Requieren tu atención", value: "Valor de reservas" };
 function customize() {
   const visible = S.prefs.side ?? defaultSide(), sum = S.prefs.summary ?? Object.keys(SUMMARY_NAMES);
@@ -1374,7 +1379,8 @@ function navigation() {
   const item = (k) => { const [ic, , v] = ITEMS[k];
     const b = btn("navbtn", "", () => k === "new" ? openConv(null) : k === "settings" ? settings() : k === "aira" ? go("aira") : view(v)); b.append(svg(ic), el("span", "", name(k))); b.title = name(k); b.dataset.k = v ?? k;
     if (k === "documents") b.append(el("span", "soon", "pronto")); return b; };
-  const visible = S.prefs.side ?? defaultSide();
+  // "Hoy" es siempre lo primero, también para quien ya personalizó su menú.
+  const visible = ["hoy", ...(S.prefs.side ?? defaultSide()).filter((k) => k !== "hoy")];
   const more = btn("navbtn", "", () => { MORE = !MORE; navigation(); }); more.append(svg("dots"), el("span", "", "Más")); more.setAttribute("aria-expanded", MORE);
   const tune = btn("navbtn", "", customize); tune.append(svg("sliders"), el("span", "", "Personalizar"));
   $("views").replaceChildren(...visible.map(item), more, ...(MORE ? [el("div", "", ...Object.keys(ITEMS).filter((k) => !visible.includes(k)).map(item), tune)] : []));
@@ -1705,7 +1711,7 @@ function chips() {
   ready();
 }
 const WORDS = [["aira", "aira|inicio|home"], ["agenda", "agenda|calendario|turnos|calendar|appointments"], ["patients", "clientes|pacientes|fichas|clients|patients"], ["messages", "mensajes|bandeja|messages|inbox"],
-  ["sales", "ventas|sales"], ["tasks", "seguimientos?|tareas|follow.?ups?|tasks"], ["automations", "automatizacion(es)?|automations?"], ["reports", "informes|reportes|reports"], ["connectors", "conexiones|conectores|connections|connectors"], ["settings", "configuracion|ajustes|settings"]];
+  ["sales", "ventas|sales"], ["hoy", "hoy|today"], ["tasks", "seguimientos?|tareas|follow.?ups?|tasks"], ["automations", "automatizacion(es)?|automations?"], ["reports", "informes|reportes|reports"], ["connectors", "conexiones|conectores|connections|connectors"], ["settings", "configuracion|ajustes|settings"]];
 const CHANNELS = { whatsapp: /whats ?app|wpp/, instagram: /instagram|\binsta\b/, messenger: /messenger/, gmail: /gmail|correo|email/, google_calendar: /calendar|calendario de google|google calendario/, google_sheets: /sheets|planilla|spreadsheet/, google_drive: /\bdrive\b/, outlook: /outlook/, calendly: /calendly/, fresha: /fresha/, booksy: /booksy/, mindbody: /mindbody/, hubspot: /hubspot/, kommo: /kommo/, zoho: /zoho/, pipedrive: /pipedrive/, salesforce: /salesforce/, excel: /\bexcel\b/, onedrive: /one ?drive/ };
 const fold = (t) => t.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/[¿?¡!.,]/g, " ").replace(/\s+/g, " ").trim();
 /** Devuelve lo que la persona pidió ver o conectar, solo cuando la frase es una orden clara. */
