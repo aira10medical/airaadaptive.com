@@ -1002,7 +1002,7 @@ async function privado(body) {
 async function privadoHoy() {
   if (!PRIVADO) return;
   const r = await privado({ accion: "hoy" }).catch(() => null);
-  PRIVADO_HOY = r ? [...r.filas.map((f) => ({ titulo: f.nombre, detalle: f.accion, urgente: f.prioridad === "alta" })), ...(r.pendientes ? [{ titulo: "Contactos por clasificar", detalle: `${r.pendientes} sin identificar` }] : [])]
+  PRIVADO_HOY = r ? [...r.filas.map((f) => ({ titulo: f.nombre, detalle: f.accion, urgente: f.prioridad === "alta" })), ...(r.pendientes ? [{ titulo: "Contactos por clasificar", detalle: `${r.pendientes} sin identificar · tocá para clasificar`, ir: "clasificar" }] : [])]
     : [{ titulo: "Consultorio", detalle: "No pude leer el entorno privado.", urgente: true }];
 }
 /** Bukret Assess en solo lectura: los datos se piden al momento y no se guardan en AIRA. */
@@ -1015,8 +1015,9 @@ function assessView() {
 }
 const VIEWS = {
   assess: () => assessView(),
+  clasificar: () => { const caja = el("div", "assess", "Cargando…"); import("./clasificar.js").then((m) => m.montar(caja, privado)); return caja; },
   hoy: () => { const list = [...PRIVADO_HOY, ...(S.hoy ?? S.patients.filter((p) => p.next_step && p.stage !== "cerrado").map((p) => ({ titulo: p.name, detalle: p.next_step })))];
-    return card(LANG === "en" ? "Today" : "Hoy", `${list.length}`, list.length ? [...list.map((i) => el("div", "line", el("b", "", i.titulo), el("span", "muted", (i.urgente ? "⚠ " : "") + i.detalle))),
+    return card(LANG === "en" ? "Today" : "Hoy", `${list.length}`, list.length ? [...list.map((i) => { const n = el("div", "line", el("b", "", i.titulo), el("span", "muted", (i.urgente ? "⚠ " : "") + i.detalle)); if (i.ir) { n.style.cursor = "pointer"; n.onclick = () => view(i.ir); } return n; }),
       el("p", "muted", LANG === "en" ? "Tell AIRA what changed, by voice or text. You can correct several items at once." : "Contale a AIRA qué cambió, por voz o texto. Podés corregir varios asuntos de una vez.")] : [], LANG === "en" ? "Nothing needs you today." : "Hoy no hay nada pendiente."); },
   platform: () => { const p = PLATFORM ?? { orgs: [], totals: { orgs: 0, paying: 0, mrr_usd: 0 } };
     return card("Plataforma", "", [el("div", "muted", `${p.totals.orgs} organizaciones · ${p.totals.paying} de pago · USD ${p.totals.mrr_usd} por mes`),
