@@ -803,7 +803,7 @@ function trialSession(r) {
       tool("consultar_planes", "Planes, precios, medios de pago, período gratuito y soporte vigentes.", {}),
       tool("exportar_datos", "Descarga un CSV con los datos ficticios de la demostración.", { que: { type: "string", enum: ["fichas", "agenda", "mensajes"] } }, ["que"])],
     max_output_tokens: 600, audio: { input: { turn_detection: { type: "semantic_vad", eagerness: "low", create_response: true, interrupt_response: true } } } } });
-  if (MSGS.length) emit(r, { type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: "Contexto de lo ya conversado por escrito o por voz. No saludes de nuevo ni respondas a esto:\n" + MSGS.slice(-8).map((m) => `${m.role === "user" ? "Persona" : "AIRA"}: ${String(m.content).slice(0, 300)}`).join("\n") }] } });
+  if (MSGS.some((m) => !m.privado)) emit(r, { type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: "Contexto de lo ya conversado por escrito o por voz. No saludes de nuevo ni respondas a esto:\n" + MSGS.slice(-8).map((m) => `${m.role === "user" ? "Persona" : "AIRA"}: ${String(m.content).slice(0, 300)}`).join("\n") }] } });
   else emit(r, { type: "response.create", response: { instructions: LANG === "en" ? "Say only: Hi, I'm AIRA Adaptive. Shall we talk?" : "Decí solamente: Hola, soy AIRA Adaptive. ¿Hablamos?" } });
   // AIRA hace la invitación mientras la llamada sigue abierta; el corte llega al límite.
   if (r.limit) { setTimeout(() => { if (RT === r) offer(); }, Math.max(r.limit - 16, 5) * 1000);
@@ -875,8 +875,8 @@ async function startVoice(withMic) {
       r.barge = 350;
     }
     if (rt.audio || rt.instructions) emit(r, { type: "session.update", session: rt });
-    if (withMic === true && MSGS.length) emit(r, { type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text",
-      text: "Contexto de lo ya conversado. No saludes ni respondas a esto:\n" + MSGS.slice(-20).map((m) => `${m.role === "user" ? "Persona" : "AIRA"}: ${String(m.content).slice(0, 400)}`).join("\n") }] } });
+    if (withMic === true && MSGS.some((m) => !m.privado)) emit(r, { type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text",
+      text: "Contexto de lo ya conversado. No saludes ni respondas a esto:\n" + MSGS.filter((m) => !m.privado).slice(-20).map((m) => `${m.role === "user" ? "Persona" : "AIRA"}: ${String(m.content).slice(0, 400)}`).join("\n") }] } });
   } catch (e) { listening?.then((m) => m.getTracks().forEach((t) => t.stop())).catch(() => {}); r.pc?.close(); status(); throw e; }
   RT = r; idle(r);
   r.max = setTimeout(() => { if (RT !== r) return;
@@ -991,7 +991,20 @@ function messageRow(m, group) {
   return row("m" + m.id, channelIcon(m.channel), m.sender, `${m.channel} · ${stamp(m.created_at)}`, m.motive || m.body.slice(0, 60),
     urgent ? "Urgente" : m.human && m.status !== "aprobado" ? "Con vos" : { nuevo: "Nuevo", borrador: "Borrador", aprobado: m.demo ? "Aprobado" : "Enviado" }[m.status], urgent ? "urgent" : "", content, group);
 }
-let ASSESS = false, ASSESS_BOX = null;
+let ASSESS = false, ASSESS_BOX = null, PRIVADO = "", PRIVADO_HOY = [];
+/** Canal privado del consultorio: va directo a Bukret Assess, sin pasar por el servidor ni la base de AIRA. */
+async function privado(body) {
+  const { data } = await sb.auth.getSession();
+  const r = await fetch(PRIVADO, { method: "POST", headers: { "Content-Type": "application/json", "x-aira-session": data.session?.access_token ?? "" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error("privado");
+  return r.json();
+}
+async function privadoHoy() {
+  if (!PRIVADO) return;
+  const r = await privado({ accion: "hoy" }).catch(() => null);
+  PRIVADO_HOY = r ? [...r.filas.map((f) => ({ titulo: f.nombre, detalle: f.accion, urgente: f.prioridad === "alta" })), ...(r.pendientes ? [{ titulo: "Contactos por clasificar", detalle: `${r.pendientes} sin identificar` }] : [])]
+    : [{ titulo: "Consultorio", detalle: "No pude leer el entorno privado.", urgente: true }];
+}
 /** Bukret Assess en solo lectura: los datos se piden al momento y no se guardan en AIRA. */
 function assessView() {
   if (!ASSESS_BOX) {
@@ -1002,7 +1015,7 @@ function assessView() {
 }
 const VIEWS = {
   assess: () => assessView(),
-  hoy: () => { const list = S.hoy ?? S.patients.filter((p) => p.next_step && p.stage !== "cerrado").map((p) => ({ titulo: p.name, detalle: p.next_step }));
+  hoy: () => { const list = [...PRIVADO_HOY, ...(S.hoy ?? S.patients.filter((p) => p.next_step && p.stage !== "cerrado").map((p) => ({ titulo: p.name, detalle: p.next_step })))];
     return card(LANG === "en" ? "Today" : "Hoy", `${list.length}`, list.length ? [...list.map((i) => el("div", "line", el("b", "", i.titulo), el("span", "muted", (i.urgente ? "⚠ " : "") + i.detalle))),
       el("p", "muted", LANG === "en" ? "Tell AIRA what changed, by voice or text. You can correct several items at once." : "Contale a AIRA qué cambió, por voz o texto. Podés corregir varios asuntos de una vez.")] : [], LANG === "en" ? "Nothing needs you today." : "Hoy no hay nada pendiente."); },
   platform: () => { const p = PLATFORM ?? { orgs: [], totals: { orgs: 0, paying: 0, mrr_usd: 0 } };
@@ -1643,7 +1656,7 @@ function drawer(id, open) {
 }
 async function view(name) {
   if (narrow()) drawer("nav", false);
-  await refresh(); if (name === "platform") PLATFORM = await api("/app/platform"); EXTRA.length = 0; EXTRA.push(name); rerender();
+  await refresh(); if (name === "hoy") await privadoHoy(); if (name === "platform") PLATFORM = await api("/app/platform"); EXTRA.length = 0; EXTRA.push(name); rerender();
   $("log").scrollTop = 0;
 }
 async function openConv(id) {
@@ -1752,7 +1765,18 @@ async function ask({ text = "", regenerate = false, voz = false }) {
     const done = LANG === "en" ? "Done, it's on screen." : "Listo, ya está en pantalla.";
     MSGS = [...MSGS, { role: "assistant", content: done, local: true }];
     await go(o.view); return done;
-  } BUSY = true; ready(); EXTRA.length = 0;
+  }
+  // Primero el consultorio: si el texto nombra a alguien suyo, se resuelve allí y no sigue a AIRA. Si el canal falla, no se envía nada.
+  if (PRIVADO && !regenerate) {
+    const r = await privado({ accion: "conversar", texto: text }).catch(() => null);
+    if (!r || r.privado) {
+      const dicho = r ? r.respuesta : "No pude llegar al entorno privado del consultorio. No envié tu mensaje a ningún otro lado.";
+      MSGS = [...MSGS, { role: "user", content: text, privado: true }, { role: "assistant", content: dicho, local: true, privado: true }];
+      await privadoHoy(); rerender(); toEnd();
+      return voz ? "Listo, el detalle está en pantalla." : dicho; // la voz no repite nombres
+    }
+  }
+  BUSY = true; ready(); EXTRA.length = 0;
   const files = regenerate ? [] : FILES.splice(0); chips();
   const before = [...MSGS];
   if (regenerate) MSGS = MSGS.slice(0, -1); else MSGS = [...MSGS, { role: "user", content: text, files: files.map((f) => f.name) }];
@@ -1909,7 +1933,7 @@ try { const v = JSON.parse(localStorage.getItem("aira_vuelta") ?? "null");
       try { localStorage.removeItem("aira_vuelta"); } catch {}
       if (!me.active) return location.replace("../");
       DEMO = me.env === "sandbox";
-      ASSESS = !!me.assess; HQ = me.hq ?? ""; CORP = me.google_account ?? ""; CONSENT = me.consent ?? null;
+      ASSESS = !!me.assess; PRIVADO = me.privado || ""; HQ = me.hq ?? ""; CORP = me.google_account ?? ""; CONSENT = me.consent ?? null;
       if (HQ) APPS.unshift(["metricool", "Metricool", "Redes sociales", "Gestionado en Metricool"], ["tiktok", "TikTok @airaadaptive", "Redes sociales", "Gestionado en Metricool"]);
       else if (me.channels_ready?.tiktok) APPS.push(["tiktok", "TikTok", "Redes sociales", ""]);
     }
