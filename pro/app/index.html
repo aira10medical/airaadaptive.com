@@ -610,7 +610,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2027-01-01.3"; // subir en cada publicación
+const VERSION = "2027-01-01.4"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   if (TRIAL) return false;
   try {
@@ -761,14 +761,15 @@ function stopVoice(msg) {
 }
 const emit = (r, ev) => r.ch.readyState === "open" && r.ch.send(JSON.stringify(ev));
 function idle(r) { clearTimeout(r.idle); r.idle = setTimeout(() => RT === r && stopVoice(r.mic ? "Voz pausada por inactividad." : ""), r.mic ? 300000 : 15000); }
-function respond(r) { if (r.active) r.pending = true; else { r.active = true; emit(r, { type: "response.create" }); } }
+function respond(r) { if (r.active || r.talking) r.pending = true; else { r.active = true; emit(r, { type: "response.create" }); } }
 async function onEvent(r, ev) {
   if (RT !== r) return;
   if (TRIAL && await trialEvent(r, ev)) return;
   if (ev.type === "conversation.item.input_audio_transcription.completed") return void r.heard?.(String(ev.transcript ?? "").trim());
-  if (ev.type === "input_audio_buffer.speech_started") { r.heardAt = Date.now(); idle(r); status("Te escucho…");
+  if (ev.type === "input_audio_buffer.speech_started") { r.talking = true; r.heardAt = Date.now(); idle(r); status("Te escucho…");
     if (r.barge && r.speaking) r.cut = setTimeout(() => { if (RT !== r || !r.speaking) return; if (r.active) emit(r, { type: "response.cancel" }); emit(r, { type: "output_audio_buffer.clear" }); }, r.barge); }
-  else if (ev.type === "input_audio_buffer.speech_stopped") clearTimeout(r.cut); // un clic o un ruido corto no interrumpe
+  else if (ev.type === "input_audio_buffer.speech_stopped") { r.talking = false; r.pending = false; clearTimeout(r.cut); } // el servidor crea la respuesta, con lo consultado incluido
+  else if (ev.type === "input_audio_buffer.cleared") r.talking = false; // un clic o un ruido corto no interrumpe
   else if (ev.type === "output_audio_buffer.started") { r.speaking = true; clearTimeout(r.idle); if (r.mic) status("AIRA está hablando. Podés interrumpirla."); }
   else if (ev.type === "output_audio_buffer.stopped" || ev.type === "output_audio_buffer.cleared") { r.speaking = false; idle(r); if (r.mic) status(ready_(r)); else stopVoice(); }
   else if (ev.type === "response.created") r.active = true;
@@ -891,7 +892,7 @@ async function startVoice(withMic) {
     } else if (S) rt.instructions = voiceContext(); // la misma AIRA del chat, en todos los negocios
     if (withMic === true) {
       // Menos sensible a ruidos cortos; la interrupción la decide la app solo si la voz se sostiene.
-      rt.audio = { input: { turn_detection: { type: "server_vad", threshold: 0.7, prefix_padding_ms: 300, silence_duration_ms: 700, create_response: true, interrupt_response: false } } };
+      rt.audio = { input: { turn_detection: { type: "semantic_vad", eagerness: "low", create_response: true, interrupt_response: false } } }; // espera a que la frase termine
       rt.tools = [{ type: "function", name: "consultar_aira", description: "La inteligencia de AIRA: consulta y ejecuta todo (correos, agenda, fichas, documentos, planillas, historial, conexiones y qué se puede hacer).",
         parameters: { type: "object", properties: { pedido: { type: "string", description: "Copiá literalmente lo último que DIJO la persona, aunque sea solo «sí», «no» o un número. Nunca escribas una pregunta tuya, ni resumas, ni completes datos que no dijo." } }, required: ["pedido"] } }];
       r.barge = 350;
