@@ -590,7 +590,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2027-01-01.1"; // subir en cada publicación
+const VERSION = "2027-01-01.2"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   if (TRIAL) return false;
   try {
@@ -827,7 +827,12 @@ async function trialEvent(r, ev) {
   return false;
 }
 /** Abre la sesión de voz. Con micrófono es conversación; sin micrófono, solo lectura. */
+function warmVoice() { // abre DNS y TLS por adelantado; no crea sesión ni consume
+  document.getElementById("warm")?.remove();
+  const l = document.createElement("link"); l.id = "warm"; l.rel = "preconnect"; l.href = "https://api.openai.com"; l.crossOrigin = "anonymous"; document.head.append(l);
+}
 async function startVoice(withMic) {
+  if (!TRIAL) warmVoice();
   const t0 = performance.now();
   stopVoice(); REC?.stop(); status("Conectando la voz…");
   const r = { usage: { input_audio: 0, input_text: 0, cached: 0, output_audio: 0, output_text: 0 }, audio: new Audio() };
@@ -875,8 +880,7 @@ async function startVoice(withMic) {
       r.barge = 350;
     }
     if (rt.audio || rt.instructions) emit(r, { type: "session.update", session: rt });
-    if (withMic === true && MSGS.some((m) => !m.privado)) emit(r, { type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text",
-      text: "Contexto de lo ya conversado. No saludes ni respondas a esto:\n" + MSGS.filter((m) => !m.privado).slice(-20).map((m) => `${m.role === "user" ? "Persona" : "AIRA"}: ${String(m.content).slice(0, 400)}`).join("\n") }] } });
+    if (withMic === true && turns()) note_(r, "Contexto de lo ya conversado. No saludes ni respondas a esto:\n" + turns());
   } catch (e) { listening?.then((m) => m.getTracks().forEach((t) => t.stop())).catch(() => {}); r.pc?.close(); status(); throw e; }
   RT = r; idle(r);
   r.max = setTimeout(() => { if (RT !== r) return;
@@ -1660,10 +1664,15 @@ async function view(name) {
   await refresh(); if (name === "hoy") await privadoHoy(); if (name === "platform") PLATFORM = await api("/app/platform"); EXTRA.length = 0; EXTRA.push(name); rerender();
   $("log").scrollTop = 0;
 }
+const turns = () => MSGS.filter((m) => !m.privado).slice(-20).map((m) => `${m.role === "user" ? "Persona" : "AIRA"}: ${String(m.content).slice(0, 400)}`).join("\n");
+const note_ = (r, text) => emit(r, { type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text }] } });
+let VIEW = 0; // cambia cada vez que se abre otra conversación
 async function openConv(id) {
   if (narrow()) drawer("nav", false);
-  stopVoice(); EXTRA.length = 0;
-  if (!id) { CONV = null; MSGS = []; } else { const c = await api("/app/conversation", "POST", { id }); CONV = c.id; MSGS = c.messages; }
+  if (!RT?.mic) stopVoice(); // la conversación por voz sigue; la lectura en voz alta se corta
+  EXTRA.length = 0; const view_ = ++VIEW;
+  if (!id) { CONV = null; MSGS = []; } else { const c = await api("/app/conversation", "POST", { id }); if (view_ !== VIEW) return; CONV = c.id; MSGS = c.messages; }
+  if (RT?.mic && !RT.heard) note_(RT, "La persona abrió otra conversación. Desde ahora el contexto es solo el que sigue; no mezcles lo anterior. No saludes ni respondas a esto.\n" + (turns() || "(Conversación nueva, sin mensajes.)"));
   history_(); rerender(); toEnd();
 }
 let MENU = null, ARMED = null; // conversación con opciones abiertas / pendiente de confirmar borrado
@@ -1768,9 +1777,11 @@ async function ask({ text = "", regenerate = false, voz = false }) {
     await go(o.view); return done;
   }
   // Primero el consultorio: si el texto nombra a alguien suyo, se resuelve allí y no sigue a AIRA. Si el canal falla, no se envía nada.
+  const asked = VIEW;
   if (PRIVADO && !regenerate) {
     const r = await privado({ accion: "conversar", texto: text }).catch(() => null);
     if (!r || r.privado) {
+      if (asked !== VIEW) return voz ? "Se cambió de conversación." : undefined;
       const dicho = r ? r.respuesta : "No pude llegar al entorno privado del consultorio. No envié tu mensaje a ningún otro lado.";
       MSGS = [...MSGS, { role: "user", content: text, privado: true }, { role: "assistant", content: dicho, local: true, privado: true }];
       await privadoHoy(); rerender(); toEnd();
@@ -1795,11 +1806,12 @@ async function ask({ text = "", regenerate = false, voz = false }) {
     const t0 = performance.now();
     const r = await api("/app/chat", "POST", { text, regenerate, lang: LANG, voz: voz || !!RT?.mic, transcrito: !!voz, attachments: files, conversation_id: CONV, now, tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
     timing(voz || RT?.mic ? "respuesta_voz" : "respuesta_texto", performance.now() - t0);
+    if (asked !== VIEW) { refresh().catch(() => {}); return r.messages.at(-1).content; } // quedó guardada en su conversación
     CONV = r.conversation_id; MSGS = r.messages; rerender(); toEnd(); // la respuesta se ve y se oye apenas llega
     refresh().then(() => { if (TRIAL) navigation(); rerender(); toEnd(); }).catch(() => {});
     (MSGS.at(-1).show ?? []).filter((v) => v.startsWith("export:")).forEach((v) => download(v.slice(7)));
     return MSGS.at(-1).content;
-  } catch (e) { MSGS = before; if (!regenerate) { $("text").value = text; FILES = files; chips(); grow(); } rerender(); toast(e.message); }
+  } catch (e) { if (asked !== VIEW) return void toast(e.message); MSGS = before; if (!regenerate) { $("text").value = text; FILES = files; chips(); grow(); } rerender(); toast(e.message); }
   finally { BUSY = false; ready(); }
 }
 $("form").onsubmit = (e) => { e.preventDefault(); if ($("send").disabled) return; const t = $("text").value.trim(); $("text").value = ""; grow(); REC?.stop(); ask({ text: t }); };
@@ -1904,7 +1916,7 @@ $("shade").onclick = () => { drawer("nav", false); drawer("aside", false); };
 addEventListener("keydown", (e) => { if (e.key === "Escape" && narrow()) $("shade").onclick(); });
 const scrolled = () => ($("down").hidden = $("log").scrollHeight - $("log").scrollTop - $("log").clientHeight < 120);
 $("log").onscroll = scrolled; $("down").onclick = toEnd;
-$("out").onclick = async () => { try { localStorage.removeItem("aira_org"); } catch {} await sb.auth.signOut(); location.replace("../"); };
+$("out").onclick = async () => { hangUp(); try { localStorage.removeItem("aira_org"); } catch {} await sb.auth.signOut(); location.replace("../"); };
 function trialChrome() {
   $("out").onclick = () => location.assign("../?plan=basic"); $("out").title = "Crear mi cuenta"; $("out").setAttribute("aria-label", "Crear mi cuenta");
   const en = LANG === "en", hint = $("hint"); hint.className = "muted legal";
