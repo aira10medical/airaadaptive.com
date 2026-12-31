@@ -96,6 +96,8 @@ dialog.small .send:last-child{position:sticky;bottom:-18px;background:var(--pane
 #hello.live #orb{animation-duration:2.2s;box-shadow:0 0 90px #8fb0f088}
 nav{transition:width .18s}
 .navbtn span{overflow:hidden;text-overflow:ellipsis}
+.assess table{border-collapse:collapse;width:100%}.assess td,.assess th{border-bottom:1px solid var(--line);padding:6px;text-align:left}.assess tbody tr,.assess tr{cursor:pointer}
+.assess .tarjeta{border:1px solid var(--line);border-radius:10px;padding:12px;margin:12px 0}.assess .fila{display:flex;justify-content:space-between;gap:12px}.assess .aviso{color:#a00}
 nav.mini{width:58px} nav.mini .navbtn{justify-content:center;padding:9px 0} nav.mini .navbtn span,nav.mini #history,nav.mini .foot,nav.mini .soon{display:none}
 #home{display:flex;flex-direction:column;gap:18px}
 #home .greet{text-align:center;padding:10vh 0 0} #home .greet h1{font-size:clamp(20px,4.5vw,26px);font-weight:500;margin:0 0 6px}
@@ -987,7 +989,17 @@ function messageRow(m, group) {
   return row("m" + m.id, channelIcon(m.channel), m.sender, `${m.channel} · ${stamp(m.created_at)}`, m.motive || m.body.slice(0, 60),
     urgent ? "Urgente" : m.human && m.status !== "aprobado" ? "Con vos" : { nuevo: "Nuevo", borrador: "Borrador", aprobado: m.demo ? "Aprobado" : "Enviado" }[m.status], urgent ? "urgent" : "", content, group);
 }
+let ASSESS = false, ASSESS_BOX = null;
+/** Bukret Assess en solo lectura: los datos se piden al momento y no se guardan en AIRA. */
+function assessView() {
+  if (!ASSESS_BOX) {
+    ASSESS_BOX = el("div", "assess", "Cargando…");
+    import("./assess.js").then((m) => m.montar(ASSESS_BOX, (b) => api("/app/assess", "POST", b).catch(() => ({ error: "no_disponible" }))));
+  }
+  return ASSESS_BOX;
+}
 const VIEWS = {
+  assess: () => assessView(),
   platform: () => { const p = PLATFORM ?? { orgs: [], totals: { orgs: 0, paying: 0, mrr_usd: 0 } };
     return card("Plataforma", "", [el("div", "muted", `${p.totals.orgs} organizaciones · ${p.totals.paying} de pago · USD ${p.totals.mrr_usd} por mes`),
       ...p.orgs.map((o) => el("div", "line", el("span", "", o.business || o.email), el("span", "sp"), el("span", "muted", [o.plan, `${o.clients} clientes`, `${o.actions} acciones`, ...(o.connections.length ? [`${o.connections.length} conexiones`] : [])].join(" · ")))),
@@ -1367,6 +1379,7 @@ function navigation() {
   const tune = btn("navbtn", "", customize); tune.append(svg("sliders"), el("span", "", "Personalizar"));
   $("views").replaceChildren(...visible.map(item), more, ...(MORE ? [el("div", "", ...Object.keys(ITEMS).filter((k) => !visible.includes(k)).map(item), tune)] : []));
   $("views").lastElementChild.id = MORE ? "more" : "";
+  if (ASSESS) { const b = btn("navbtn", "", () => view("assess")); b.append(svg("tasks"), el("span", "", "Bukret Assess")); b.title = "Bukret Assess"; b.dataset.k = "assess"; $("views").append(b); }
   mark();
 }
 const mark = () => $("views").querySelectorAll(".navbtn[data-k]").forEach((b) => b.setAttribute("aria-current", b.dataset.k === (EXTRA[0] ?? "aira")));
@@ -1890,7 +1903,7 @@ try { const v = JSON.parse(localStorage.getItem("aira_vuelta") ?? "null");
       try { localStorage.removeItem("aira_vuelta"); } catch {}
       if (!me.active) return location.replace("../");
       DEMO = me.env === "sandbox";
-      HQ = me.hq ?? ""; CORP = me.google_account ?? ""; CONSENT = me.consent ?? null;
+      ASSESS = !!me.assess; HQ = me.hq ?? ""; CORP = me.google_account ?? ""; CONSENT = me.consent ?? null;
       if (HQ) APPS.unshift(["metricool", "Metricool", "Redes sociales", "Gestionado en Metricool"], ["tiktok", "TikTok @airaadaptive", "Redes sociales", "Gestionado en Metricool"]);
       else if (me.channels_ready?.tiktok) APPS.push(["tiktok", "TikTok", "Redes sociales", ""]);
     }
