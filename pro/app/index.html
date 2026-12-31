@@ -119,6 +119,25 @@ body.calling #mic,body.calling #voice,body.calling #hint{display:none!important}
 #hello .leave{position:absolute;top:10px;right:14px;font-size:13px;color:var(--muted)}
 .logo{width:24px;height:24px;object-fit:contain;border-radius:6px;vertical-align:middle;margin-right:6px}
 @media(max-width:560px){ body{font-size:15px} header b{display:none} #log{padding:8px 10px 20px} .card{padding:8px} }
+/* ── Espacio de trabajo adaptable ── */
+.manija{position:absolute;top:0;bottom:0;right:0;width:6px;cursor:col-resize;touch-action:none;z-index:2;border-radius:3px}
+.manija:hover,.manija:focus-visible,body.arrastrando .manija:active{background:var(--line)}
+body.arrastrando{user-select:none;cursor:col-resize} body.arrastrando nav{transition:none}
+nav{position:relative} @media(min-width:1101px){nav:not(.mini){width:var(--menu,260px)}} nav.mini .manija{display:none}
+#chat{position:relative} .col.ancho,.col.libre{width:min(var(--vista,760px),100%)} .col.ancho{width:min(var(--vista,100%),100%)}
+#chat>.manija{right:-9px} #log .vbar{display:flex;justify-content:flex-end;gap:2px;margin-bottom:-12px}
+#sep{position:relative;width:6px;flex:none;align-self:stretch;border-left:1px solid var(--line);background:var(--side)}
+#work{width:var(--panel-w,46vw);max-width:calc(100vw - 360px);flex:none;display:flex;flex-direction:column;min-width:0;background:var(--bg)}
+#work>header{border-bottom:1px solid var(--line);flex-wrap:wrap} #work>header strong{font-size:14px} #work .acciones{display:flex;gap:6px} #work .acciones .pill,.fin-voz{font-size:13px;padding:3px 10px}
+#work textarea.editor{width:100%;height:100%;min-height:320px;resize:none;font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:14px}
+.fin-voz{display:none} body.calling .fin-voz{display:inline-block}
+#work.completo{position:fixed;inset:0;width:auto;max-width:none;z-index:24} body:has(#work.completo) #sep{display:none}
+@media(max-width:1100px){#work{position:fixed;inset:0;width:auto;max-width:none;z-index:24} #sep,.manija{display:none!important}}
+.assess .rejilla{overflow-x:auto}
+.assess table{table-layout:fixed} .assess th{position:relative;color:var(--muted);font-size:13px;font-weight:600}
+.assess th,.assess td{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:top}
+.assess .fila b{text-align:right;overflow-wrap:anywhere} .assess .aviso{color:var(--urgent)}
+.assess button{border:1px solid var(--line);border-radius:14px;padding:2px 10px;margin-left:8px;font-size:13px}
 </style>
 </head>
 <body>
@@ -178,6 +197,7 @@ body.calling #mic,body.calling #voice,body.calling #hint{display:none!important}
 <input id="sheet" type="file" accept=".xlsx,.csv" hidden>
 <div id="toast" role="status" hidden></div>
 <script src="trial.js?v=10"></script>
+<script src="paneles.js?v=1"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 const URL_ = "https://xdofwnncvhgdcsxlslci.supabase.co", KEY = "sb_publishable_nw9_aFTrH39QTL7Qcy6wgA_myxCRuF7";
@@ -590,7 +610,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2027-01-01.2"; // subir en cada publicación
+const VERSION = "2027-01-01.3"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   if (TRIAL) return false;
   try {
@@ -695,10 +715,7 @@ const toEnd = () => ($("log").scrollTop = $("log").scrollHeight);
 
 /* ── Acciones bajo cada respuesta ── */
 const copy = async (t) => { await navigator.clipboard.writeText(t); toast("Copiado"); };
-function edit(text, onSave) {
-  $("edit").value = text; $("editor").showModal();
-  $("save").onclick = async () => { $("save").disabled = true; try { await onSave($("edit").value.trim()); $("editor").close(); toast("Guardado"); } catch (e) { toast(e.message); } finally { $("save").disabled = false; } };
-}
+function edit(text, onSave) { Paneles.editar(LANG === "en" ? "Editor" : "Editor de texto", text, onSave); }
 $("cancel").onclick = () => $("editor").close();
 function rating(target) {
   const make = (v, name, label) => {
@@ -995,7 +1012,7 @@ function messageRow(m, group) {
   return row("m" + m.id, channelIcon(m.channel), m.sender, `${m.channel} · ${stamp(m.created_at)}`, m.motive || m.body.slice(0, 60),
     urgent ? "Urgente" : m.human && m.status !== "aprobado" ? "Con vos" : { nuevo: "Nuevo", borrador: "Borrador", aprobado: m.demo ? "Aprobado" : "Enviado" }[m.status], urgent ? "urgent" : "", content, group);
 }
-let ASSESS = false, ASSESS_BOX = null, PRIVADO = "", PRIVADO_HOY = [];
+let ASSESS = false, ASSESS_BOX = null, ASSESS_PRE = null, PRIVADO = "", PRIVADO_HOY = [];
 /** Canal privado del consultorio: va directo a Bukret Assess, sin pasar por el servidor ni la base de AIRA. */
 async function privado(body) {
   const { data } = await sb.auth.getSession();
@@ -1010,10 +1027,21 @@ async function privadoHoy() {
     : [{ titulo: "Consultorio", detalle: "No pude leer el entorno privado.", urgente: true }];
 }
 /** Bukret Assess en solo lectura: los datos se piden al momento y no se guardan en AIRA. */
+const assessApi = (b) => api("/app/assess", "POST", b).catch(() => ({ error: "no_disponible" }));
+const PRIMERA = { accion: "lista", q: "", desde: 0 };
+/** La primera página se pide al acercar el puntero; queda solo en memoria y por 15 segundos. */
+function precargar() {
+  if (ASSESS_BOX || (ASSESS_PRE && Date.now() - ASSESS_PRE.at < 15000)) return;
+  import("./assess.js").catch(() => {}); ASSESS_PRE = { at: Date.now(), p: assessApi(PRIMERA) };
+}
 function assessView() {
   if (!ASSESS_BOX) {
-    ASSESS_BOX = el("div", "assess", "Cargando…");
-    import("./assess.js").then((m) => m.montar(ASSESS_BOX, (b) => api("/app/assess", "POST", b).catch(() => ({ error: "no_disponible" }))));
+    ASSESS_BOX = el("div", "assess", LANG === "en" ? "Loading…" : "Cargando…");
+    const pre = ASSESS_PRE && Date.now() - ASSESS_PRE.at < 15000 ? ASSESS_PRE.p : null; ASSESS_PRE = null;
+    let primera = pre;
+    const pedir = (b) => { if (primera && b.accion === "lista" && !b.q && !b.desde) { const p = primera; primera = null; return p; } return assessApi(b); };
+    import("./assess.js").then((m) => m.montar(ASSESS_BOX, pedir, { lang: LANG, columnas: Paneles.columnas,
+      detalle: (nombre, nodo) => !ASSESS_BOX.closest("#work") && Paneles.abrir(nombre, () => nodo) }));
   }
   return ASSESS_BOX;
 }
@@ -1403,7 +1431,7 @@ function navigation() {
   const tune = btn("navbtn", "", customize); tune.append(svg("sliders"), el("span", "", "Personalizar"));
   $("views").replaceChildren(...visible.map(item), more, ...(MORE ? [el("div", "", ...Object.keys(ITEMS).filter((k) => !visible.includes(k)).map(item), tune)] : []));
   $("views").lastElementChild.id = MORE ? "more" : "";
-  if (ASSESS) { const b = btn("navbtn", "", () => view("assess")); b.append(svg("tasks"), el("span", "", "Bukret Assess")); b.title = "Bukret Assess"; b.dataset.k = "assess"; $("views").append(b); }
+  if (ASSESS) { const b = btn("navbtn", "", () => view("assess")); b.append(svg("tasks"), el("span", "", "Bukret Assess")); b.title = "Bukret Assess"; b.dataset.k = "assess"; b.onpointerenter = b.onfocus = precargar; $("views").append(b); }
   mark();
 }
 const mark = () => $("views").querySelectorAll(".navbtn[data-k]").forEach((b) => b.setAttribute("aria-current", b.dataset.k === (EXTRA[0] ?? "aira")));
@@ -1640,7 +1668,12 @@ function rerender() {
   if (S && EXTRA.length) {
     const last = MSGS.findLast((m) => m.role === "assistant"), back = btn("back", "", () => go("aira"));
     back.append(el("i", ""), el("span", "", last ? last.content : "Volver a AIRA")); nodes.push(back);
+    const v0 = EXTRA[0], nombre = v0 === "assess" ? "Bukret Assess" : $("views").querySelector(`.navbtn[data-k="${v0}"] span`)?.textContent || (LANG === "en" ? "Panel" : "Vista");
+    const barra = el("div", "vbar", Paneles.anchoGuardado() ? icon("shrink", LANG === "en" ? "Restore width" : "Restaurar ancho", () => { Paneles.vista(0); rerender(); }) : null,
+      icon("expand", LANG === "en" ? "Open in side panel" : "Abrir en el panel lateral", () => { if (Paneles.abrir(nombre, () => VIEWS[v0](`w-${v0}`))) { EXTRA.length = 0; rerender(); toEnd(); } }));
+    nodes.push(barra);
     EXTRA.forEach((v, i) => nodes.push(VIEWS[v](`x${i}-${v}`)));
+    nodes.push(Paneles.manijaVista());
   } else if (S) nodes.push(home(msg));
   if (false) {
     const n = S.messages.filter((m) => m.status !== "aprobado").length;
@@ -1648,7 +1681,9 @@ function rerender() {
       ["gmail", "google_calendar"].some((c) => S.connections.includes(c)) ? "" : el("div", "muted", "Al conectar Google, marcá «Seleccionar todo» y tocá Continuar."),
       el("div", "sugs", ...firstSteps(), btn("pill", n ? `Mensajes pendientes (${n})` : "Mensajes", () => view("messages")), btn("pill", "Mi agenda", () => view("agenda")), btn("pill", "Mis " + people().toLowerCase(), () => view("patients")))));
   }
+  $("chat").classList.toggle("ancho", EXTRA[0] === "assess"); $("chat").classList.toggle("libre", !!EXTRA.length);
   $("chat").replaceChildren(...nodes);
+  Paneles.refrescar();
   mark();
   document.querySelectorAll("details.row").forEach((d) => { if (open.includes(d.name + "|" + d.dataset.key)) d.open = true; });
   $("log").scrollTop = top; scrolled();
@@ -1661,6 +1696,7 @@ function drawer(id, open) {
 }
 async function view(name) {
   if (narrow()) drawer("nav", false);
+  if (name === "assess") { Paneles.cerrar(); EXTRA.length = 0; EXTRA.push(name); rerender(); $("log").scrollTop = 0; return; } // no depende de la recarga general
   await refresh(); if (name === "hoy") await privadoHoy(); if (name === "platform") PLATFORM = await api("/app/platform"); EXTRA.length = 0; EXTRA.push(name); rerender();
   $("log").scrollTop = 0;
 }
@@ -1952,6 +1988,7 @@ try { const v = JSON.parse(localStorage.getItem("aira_vuelta") ?? "null");
     }
     if (!narrow()) { drawer("nav", true); try { $("nav").classList.toggle("mini", localStorage.getItem("aira_nav") === "mini"); } catch {} }
     if (!TRIAL) try { const t = JSON.parse(localStorage.getItem("aira_trial") ?? "null"); if (t?.messages?.length) await api("/app/trial-import", "POST", t); localStorage.removeItem("aira_trial"); AiraTrial.track("cuenta_desde_prueba", t.plan); } catch {}
+    Paneles.iniciar((await sb.auth.getSession()).data.session?.user?.id);
     await refresh(); navigation();
     $("hello").hidden = TRIAL || !!(S.config.industry || S.config.practice_name);
     if (TRIAL) { trialChrome(); AiraTrial.track("inicio", PLAN); await resumeTrial(); }
