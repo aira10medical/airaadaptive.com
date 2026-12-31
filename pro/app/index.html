@@ -586,7 +586,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2026-12-30.12"; // subir en cada publicación
+const VERSION = "2026-12-31.1"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   if (TRIAL) return false;
   try {
@@ -606,7 +606,7 @@ const ERR = { pro_required: "Esta función requiere un plan activo.", monthly_li
   clinical_confirmation_required: "Falta tu confirmación del caso.", medical_only: "Exclusivo del plan AIRA Medical con matrícula verificada.", dato_no_valido: "Hay un dato fuera de rango.", engine_did_not_return_report: "El motor clínico no respondió. Probá de nuevo.",
   tiktok_privacy_required: "Elegí quién puede verlo.", tiktok_branded_public: "El contenido de marca no puede ser privado.",
   publish_consent_required: "Falta tu autorización para publicar.", unsupported_media: "Instagram acepta fotos JPG y videos MP4.",
-  bad_sheet_url: "Pegá la dirección completa de la planilla de Google.", not_connected: "Primero conectá esa aplicación.",
+  bad_sheet_url: "Pegá la dirección completa de la planilla de Google.", not_connected: "Primero conectá esa aplicación.", duplicate_post: "Ese contenido ya está programado o publicado. Cambiá el texto o el archivo.",
   has_appointments: "Tiene turnos reservados: anulalos antes de eliminar la ficha.", not_found: "No encontré ese registro.", calendar_too_large: "No pude leer todo tu calendario." };
 const ICONS = {
   panel: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>', pulse: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
