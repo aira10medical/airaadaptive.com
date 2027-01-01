@@ -610,7 +610,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2027-01-01.5"; // subir en cada publicación
+const VERSION = "2027-01-01.6"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   if (TRIAL) return false;
   try {
@@ -1784,7 +1784,7 @@ function order(text) {
   const t = fold(text).replace(/^(aira |hola |por favor |please )+/, "").replace(/ (por favor|please)$/, "");
   if (t.split(" ").length > 16) return null;
   // Nombrar una aplicación junto a "conectar" muestra su tarjeta, sin pasar por el modelo ni por el catálogo.
-  if (/\b(conect|conectes|vincul|connect|link)\w*/.test(t) && !/\b(no|not|descon\w*|desvincul\w*|disconnect)\b/.test(t)) {
+  if (/\b(conect|conectes|vincul|connect|link)\w*/.test(t) && !/\b(no|not|descon\w*|desvincul\w*|disconnect|conectad[oa]s?|vinculad[oa]s?|connected|linked)\b/.test(t)) { // «¿está conectado?» pregunta el estado real: lo responde AIRA
     const named = Object.entries(CHANNELS).filter(([, re]) => re.test(t)).map(([k]) => k);
     if (named.length) return { apps: named };
   }
