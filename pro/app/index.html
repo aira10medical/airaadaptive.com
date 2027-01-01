@@ -610,7 +610,7 @@ new MutationObserver((list) => list.forEach((m) => { if (m.type === "childList")
   b.setAttribute("aria-label", LANG === "en" ? "Cambiar a español" : "Switch to English");
   b.onclick = () => { try { localStorage.setItem("aira_lang", LANG === "en" ? "es" : "en"); } catch {} location.replace(location.pathname + (TRIAL ? "?demo=1" : "")); };
   document.getElementById("sideBtn").before(b); }
-const VERSION = "2027-01-01.4"; // subir en cada publicación
+const VERSION = "2027-01-01.5"; // subir en cada publicación
 async function fresh() { // true si hay una versión nueva y se está recargando
   if (TRIAL) return false;
   try {
@@ -788,6 +788,9 @@ async function onEvent(r, ev) {
     if (RT !== r) return;
     emit(r, { type: "conversation.item.create", item: { type: "function_call_output", call_id: ev.call_id, output: reply ?? "No pude completar el pedido; probá de nuevo en unos segundos." } });
     respond(r); idle(r);
+  } else if (ev.type === "response.function_call_arguments.done" && ev.name === "seguir_escuchando") {
+    emit(r, { type: "conversation.item.create", item: { type: "function_call_output", call_id: ev.call_id, output: "ok" } }); // sin response.create: queda en silencio
+    status(ready_(r));
   } else if (ev.type === "error") console.log("voz", ev.error?.code, ev.error?.message);
 }
 /* ── Voz en la prueba gratuita ── */
@@ -895,7 +898,9 @@ async function startVoice(withMic) {
       rt.audio = { input: { turn_detection: { type: "semantic_vad", eagerness: "low", create_response: true, interrupt_response: false } } }; // espera a que la frase termine
       rt.tools = [{ type: "function", name: "consultar_aira", description: "La inteligencia de AIRA: consulta y ejecuta todo (correos, agenda, fichas, documentos, planillas, historial, conexiones y qué se puede hacer).",
         parameters: { type: "object", properties: { pedido: { type: "string", description: "Copiá literalmente lo último que DIJO la persona, aunque sea solo «sí», «no» o un número. Nunca escribas una pregunta tuya, ni resumas, ni completes datos que no dijo." } }, required: ["pedido"] } }];
-      r.barge = 350;
+      // Ruido u otra conversación: la voz elige callarse en lugar de contestar.
+      rt.tools.push({ type: "function", name: "seguir_escuchando", description: "Usala, sin decir nada, cuando lo que se oyó es ruido, música, televisión, otra conversación o palabras sueltas que no le hablan a AIRA.", parameters: { type: "object", properties: {} } });
+      r.barge = 700; // hace falta una voz sostenida para interrumpir a AIRA
     }
     if (rt.audio || rt.instructions) emit(r, { type: "session.update", session: rt });
     if (withMic === true && turns()) note_(r, "Contexto de lo ya conversado. No saludes ni respondas a esto:\n" + turns());
