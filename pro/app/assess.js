@@ -14,11 +14,11 @@ const ETAPAS = ["Contactado", "Contactado por mail", "Contactado por whatsapp", 
 const SUBETAPAS = ["Avanza con otro profesional", "Consulta confirmada", "Consulta realizada", "Contactado por Email", "Contactado por Llamada", "Contactado por WhatsApp", "Control 1 mes", "Control 1 semana", "Control 3 meses", "Datos incompletos", "Esperando respuesta", "Evaluando fechas", "Evaluando presupuesto", "Evaluando procedimiento", "Fecha quirúrgica confirmada", "Fotos recibidas", "No contesta", "Plan en revisión", "Plan enviado", "Seña pendiente", "Seña recibida", "Sin contactar", "Testimonio solicitado"];
 const CANALES = ["whatsapp", "instagram", "mail", "web", "aira", "presencial", "telefono", "referido", "cliengo", "otro"];
 const ERRORES = { ficha_cambiada: "otra persona la modificó; abrila de nuevo", etapa_invalida: "etapa no válida", motivo_requerido: "falta el motivo", fecha: "la fecha no puede ser pasada", accion_requerida: "falta la acción", campo_no_permitido: "ese campo no se edita", solo_direccion: "solo dirección puede hacerlo" };
-const EN = { "Nombre": "Name", "Estado": "Status", "Próxima acción": "Next action", "Procedimiento": "Procedure", "Buscar por nombre, teléfono o correo": "Search by name, phone or email", "Pacientes": "Patients", "Canal": "Channel", "Fotos": "Photos", "Con fotos": "With photos", "Sin fotos": "Without photos", "Desde": "From", "Hasta": "To", "Llamar": "Call", "Editar": "Edit", "Guardar": "Save", "Etapa y motivo": "Stage and reason", "Motivo del cambio": "Reason for the change", "Programar próxima acción": "Schedule next action", "Qué hay que hacer": "What needs doing", "Nueva nota": "New note", "Datos de contacto": "Contact details", "Nombre completo": "Full name", "Guardado.": "Saved.", "No se pudo guardar: ": "Could not save: ", "Contacto": "Contact", "Anteriores": "Previous", "Siguientes": "Next", "Bukret Assess · solo lectura": "Bukret Assess · read only",
+const EN = { "Nombre": "Name", "Estado": "Status", "Próxima acción": "Next action", "Procedimiento": "Procedure", "Buscar por nombre, teléfono o correo": "Search by name, phone or email", "Pacientes": "Patients", "Canal": "Channel", "Fotos": "Photos", "Con fotos": "With photos", "Sin fotos": "Without photos", "Desde": "From", "Hasta": "To", "Llamar": "Call", "Editar": "Edit", "Guardar": "Save", "Etapa y motivo": "Stage and reason", "Motivo del cambio": "Reason for the change", "Programar próxima acción": "Schedule next action", "Qué hay que hacer": "What needs doing", "Nueva nota": "New note", "Datos de contacto": "Contact details", "Nombre completo": "Full name", "Guardado.": "Saved.", "No se pudo guardar: ": "Could not save: ", "Contacto": "Contact", "Faltan datos": "Missing data", "Elegibilidad sugerida": "Suggested eligibility", "Horas máximas": "Max hours", "Admite combinar": "Combination allowed", "Resumen": "Summary", "Revisión médica": "Physician review", "Recomendaciones clínicas": "Clinical recommendations", "Ver fotografías": "View photos", "No se pudieron abrir.": "Could not open them.", "Recalcular Bukret Score": "Recalculate Bukret Score", "No se pudo recalcular": "Could not recalculate", "Imprimir informe": "Print report", "Anteriores": "Previous", "Siguientes": "Next", "Bukret Assess · solo lectura": "Bukret Assess · read only",
   "Datos": "Details", "Teléfono": "Phone", "Correo": "Email", "Idioma": "Language", "Ciudad / país": "City / country", "Origen": "Source", "Ingreso": "Created", "Estado y seguimiento": "Status and follow-up", "Etapa": "Stage", "Subetapa": "Substage", "Prioridad": "Priority",
   "Vence": "Due", "Último contacto": "Last contact", "Consulta": "Consultation", "Presupuesto enviado": "Quote sent", "Vista médica": "Medical view", "Edad": "Age", "Peso (kg)": "Weight (kg)", "Talla (cm)": "Height (cm)", "IMC": "BMI", "Modelo": "Model",
   "Sin cálculo": "Not calculated", "Tabaquismo": "Smoking", "Hipertensión": "Hypertension", "Anticoagulantes": "Anticoagulants", "Inmunosupresores": "Immunosuppressants", "Cirugía previa": "Prior surgery", "Alergias": "Allergies", "Medicación": "Medication",
-  "Factores Caprini": "Caprini factors", "Screening BDD": "BDD screening", "Puntaje": "Score", "Positivo": "Positive", "Evaluaciones": "Assessments", "Fotografías (no se muestran en esta fase)": "Photos (not shown at this stage)", "← Lista": "← List",
+  "Factores Caprini": "Caprini factors", "Screening BDD": "BDD screening", "Puntaje": "Score", "Positivo": "Positive", "Evaluaciones": "Assessments", "Fotografías": "Photos", "← Lista": "← List",
   "Sí": "Yes", "Esta cuenta no tiene acceso.": "This account has no access.", "No se pudo leer Bukret Assess. Probá de nuevo.": "Could not read Bukret Assess. Please try again.",
   "Antropometría marcada para revisión: no usar el puntaje sin verificarla.": "Body measurements flagged for review: do not use the score until verified." };
 
@@ -126,6 +126,33 @@ export function montar(raiz, api, { lang = "es", columnas, detalle } = {}) {
     return caja;
   };
 
+  // Bloques de dirección. Los resultados son los que ya calculó Bukret Assess; un dato que falta se muestra como faltante, nunca como negativo.
+  const medicina = (id, r, e) => {
+    const nodos = [], a = e?.respuestas ?? {};
+    const faltan = e ? [["Edad", e.age], ["Peso (kg)", e.weight_kg], ["Talla (cm)", e.height_cm], ["Tabaquismo", a.smoking_status], ["Caprini", a.caprini_total]].filter(([, v]) => !hay(v)).map(([k]) => L(k)) : [];
+    if (faltan.length) { const p = el("p", null, "aviso"); p.textContent = `${L("Faltan datos")}: ${faltan.join(", ")}`; nodos.push(p); }
+    const el0 = r.elegibilidad.find((x) => x.evaluation_id === e?.evaluation_id);
+    if (el0) nodos.push(tarjeta("Elegibilidad sugerida", [["Estado", el0.eligibility_status], ["Horas máximas", el0.max_surgery_hours], ["Admite combinar", si(el0.combination_allowed)], ["Resumen", el0.clinical_summary], ["Revisión médica", el0.physician_review_status], ["Modelo", el0.algorithm_version]]));
+    const recs = r.recomendaciones.filter((x) => x.evaluation_id === e?.evaluation_id);
+    if (recs.length) nodos.push(tarjeta("Recomendaciones clínicas", recs.map((x) => [x.priority ?? "—", x.recommendation])));
+    const caja = el("section", null, "tarjeta"), aviso = el("p", null, "aviso"), galeria = el("div", null, "galeria");
+    const boton = (txt, hacer) => { const b = el("button", txt); b.onclick = async () => { b.disabled = true; await hacer(); b.disabled = false; }; caja.append(b); };
+    if (r.fotos.length) boton("Ver fotografías", async () => {
+      const f = await api({ accion: "fotos", id });
+      if (f.error) return void (aviso.textContent = L("No se pudieron abrir."));
+      galeria.replaceChildren(...f.fotos.filter((x) => x.url).map((x) => { const l = el("a"), i = el("img"); l.href = i.src = x.url; l.target = "_blank"; l.rel = "noopener noreferrer"; i.alt = x.tipo; i.title = `${x.tipo} · ${fecha(x.fecha)}`; l.append(i); return l; }));
+    });
+    if (e && r.puede_escribir) boton("Recalcular Bukret Score", async () => {
+      const c = await api({ accion: "recalcular", id, evaluation_id: e.evaluation_id });
+      if (c.ok) return ficha(id, "Guardado.");
+      aviso.textContent = `${L("No se pudo recalcular")}: ${c.codigo ?? c.error}`;
+    });
+    // Informe: lo que está en pantalla, impreso o guardado como PDF por el navegador.
+    boton("Imprimir informe", async () => { document.body.classList.add("informe"); window.print(); document.body.classList.remove("informe"); });
+    caja.append(aviso, galeria); nodos.push(caja);
+    return nodos;
+  };
+
   async function ficha(id, hecho) {
     const r = await api({ accion: "paciente", id });
     if (r.error) return error(r.error);
@@ -145,7 +172,8 @@ export function montar(raiz, api, { lang = "es", columnas, detalle } = {}) {
       nodos.push(medica, tarjeta("Screening BDD", [["Pregunta 1", si(a.bdd_q1)], ["Pregunta 2", si(a.bdd_q2)], ["Pregunta 3", si(a.bdd_q3)], ["Pregunta 5", si(a.bdd_q5)], ["Puntaje", num(a.bddq_core_score, 0)], ["Estado", a.bddq_status], ["Positivo", si(a.bddq_final_positive)]]));
     }
     nodos.push(tarjeta("Evaluaciones", r.evaluaciones.map((x) => [fecha(x.created_at), de(PROC, x.procedure_interest)])),
-      tarjeta("Fotografías (no se muestran en esta fase)", r.fotos.map((x) => [x.photo_type, x.cantidad])));
+      tarjeta("Fotografías", r.fotos.map((x) => [x.photo_type, x.cantidad])));
+    if (r.medico) nodos.splice(hecho ? 3 : 2, 0, ...medicina(id, r, e)); // arriba: faltantes, elegibilidad y acciones
     const aparte = el("div", null, "assess"); aparte.append(...nodos);
     if (detalle?.(p.lead_name, aparte)) return; // ficha al costado, la lista queda donde estaba
     const volver = el("button", "← Lista"); volver.onclick = () => lista();
