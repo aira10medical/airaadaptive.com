@@ -15,6 +15,8 @@ const SUBETAPAS = ["Avanza con otro profesional", "Consulta confirmada", "Consul
 const CANALES = ["whatsapp", "instagram", "mail", "web", "aira", "presencial", "telefono", "referido", "cliengo", "otro"];
 const ERRORES = { ficha_cambiada: "otra persona la modificó; abrila de nuevo", etapa_invalida: "etapa no válida", motivo_requerido: "falta el motivo", fecha: "la fecha no puede ser pasada", accion_requerida: "falta la acción", campo_no_permitido: "ese campo no se edita", solo_direccion: "solo dirección puede hacerlo", falta_contacto: "falta un teléfono o un correo", nombre: "falta el nombre" };
 const EN = { "Nombre": "Name", "Estado": "Status", "Próxima acción": "Next action", "Procedimiento": "Procedure", "Buscar por nombre, teléfono o correo": "Search by name, phone or email", "Pacientes": "Patients", "Canal": "Channel", "Fotos": "Photos", "Con fotos": "With photos", "Sin fotos": "Without photos", "Desde": "From", "Hasta": "To", "Llamar": "Call", "Editar": "Edit", "Guardar": "Save", "Etapa y motivo": "Stage and reason", "Motivo del cambio": "Reason for the change", "Programar próxima acción": "Schedule next action", "Qué hay que hacer": "What needs doing", "Nueva nota": "New note", "Datos de contacto": "Contact details", "Nombre completo": "Full name", "Guardado.": "Saved.", "No se pudo guardar: ": "Could not save: ", "Contacto": "Contact", "Escribí el mensaje": "Write the message", "Abrir en WhatsApp": "Open in WhatsApp", "Abrir en correo": "Open in email", "Mensaje": "Message", "Exportar": "Export", "Nuevo paciente": "New patient", "Ya existía una ficha con ese contacto.": "A record with that contact already existed.", "Faltan datos": "Missing data", "Elegibilidad sugerida": "Suggested eligibility", "Horas máximas": "Max hours", "Admite combinar": "Combination allowed", "Resumen": "Summary", "Revisión médica": "Physician review", "Recomendaciones clínicas": "Clinical recommendations", "Ver fotografías": "View photos", "No se pudieron abrir.": "Could not open them.", "Recalcular Bukret Score": "Recalculate Bukret Score", "No se pudo recalcular": "Could not recalculate", "Imprimir informe": "Print report", "Anteriores": "Previous", "Siguientes": "Next", "Bukret Assess · solo lectura": "Bukret Assess · read only",
+  "Enviar WhatsApp desde AIRA": "Send WhatsApp from AIRA", "Enviar correo desde AIRA": "Send email from AIRA", "Asunto": "Subject", "Tocá de nuevo para enviar": "Tap again to send", "Enviado.": "Sent.", "No se envió: ": "Not sent: ", "Ver estado": "Check status",
+  "Agenda": "Schedule", "Vencidas": "Overdue", "Hoy": "Today", "Próximos 7 días": "Next 7 days", "Cargar fotografía": "Upload photo", "Toma": "View", "Frente": "Front", "Perfil izquierdo": "Left profile", "Perfil derecho": "Right profile", "Subir": "Upload", "Fotografía guardada.": "Photo saved.", "Elegí una imagen JPG o PNG de hasta 10 MB.": "Choose a JPG or PNG image up to 10 MB.", "No se pudo subir la fotografía.": "Could not upload the photo.", "Historial": "History",
   "Datos": "Details", "Teléfono": "Phone", "Correo": "Email", "Idioma": "Language", "Ciudad / país": "City / country", "Origen": "Source", "Ingreso": "Created", "Estado y seguimiento": "Status and follow-up", "Etapa": "Stage", "Subetapa": "Substage", "Prioridad": "Priority",
   "Vence": "Due", "Último contacto": "Last contact", "Consulta": "Consultation", "Presupuesto enviado": "Quote sent", "Vista médica": "Medical view", "Edad": "Age", "Peso (kg)": "Weight (kg)", "Talla (cm)": "Height (cm)", "IMC": "BMI", "Modelo": "Model",
   "Sin cálculo": "Not calculated", "Tabaquismo": "Smoking", "Hipertensión": "Hypertension", "Anticoagulantes": "Anticoagulants", "Inmunosupresores": "Immunosuppressants", "Cirugía previa": "Prior surgery", "Alergias": "Allergies", "Medicación": "Medication",
@@ -46,6 +48,7 @@ export function montar(raiz, api, { lang = "es", columnas, detalle } = {}) {
     return c;
   };
   // Preparar un mensaje desde la ficha: se abre en WhatsApp o en el correo y lo envía la persona.
+  const ENVIO = { fuera_de_ventana_24h: "no escribió en las últimas 24 horas y WhatsApp no permite texto libre", sin_ficha: "el número no tiene ficha", numero_ambiguo: "el número está en más de una ficha", interlocutor_no_asistencial: "el contacto está clasificado como no paciente", ya_enviado: "ese mensaje ya se había enviado", envio_inactivo: "el envío está apagado", contact_opted_out: "pidió no recibir mensajes", not_connected: "el correo no está conectado" };
   const mensaje = (p) => {
     const cifras = String(p.phone ?? "").replace(/\D/g, ""), correo = /^[^\s@?&]+@[^\s@?&]+$/.test(p.email ?? "") ? p.email : "";
     const caja = el("section", null, "tarjeta edicion"), texto = el("textarea"), fila = el("form");
@@ -54,7 +57,23 @@ export function montar(raiz, api, { lang = "es", columnas, detalle } = {}) {
     fila.append(texto);
     if (cifras.length >= 8) boton("Abrir en WhatsApp", (t) => `https://wa.me/${cifras}?text=${t}`);
     if (correo) boton("Abrir en correo", (t) => `mailto:${correo}?body=${t}`);
-    caja.append(el("h3", "Mensaje"), fila);
+    const aviso = el("p", null, "aviso"), asunto = el("input"); aviso.setAttribute("role", "status");
+    asunto.placeholder = L("Asunto"); asunto.setAttribute("aria-label", L("Asunto"));
+    const directo = (etiqueta, mandar) => {
+      const b = el("button", etiqueta); b.type = "button"; let listo = null;
+      b.onclick = async () => {
+        const t = texto.value.trim(); if (!t) return;
+        if (listo !== t) { listo = t; b.textContent = L("Tocá de nuevo para enviar"); return; } // el texto confirmado es el que sale
+        listo = null; b.disabled = true;
+        const res = await mandar(t);
+        b.disabled = false; b.textContent = L(etiqueta);
+        aviso.textContent = res.ok ? `${L("Enviado.")} ${res.estado ?? ""}` : L("No se envió: ") + (ENVIO[res.error] ?? res.error ?? "");
+      };
+      fila.append(b);
+    };
+    if (cifras.length >= 8) directo("Enviar WhatsApp desde AIRA", (t) => api({ accion: "wa", paso: "enviar", para: cifras, texto: t }));
+    if (correo && p.correo_propio) { fila.append(asunto); directo("Enviar correo desde AIRA", (t) => api({ accion: "correo", para: correo, asunto: asunto.value, texto: t })); }
+    caja.append(el("h3", "Mensaje"), fila, aviso);
     return cifras.length >= 8 || correo ? [caja] : [];
   };
   const opciones = (etiqueta, valores, actual, nombre = (v) => v) => {
@@ -76,6 +95,7 @@ export function montar(raiz, api, { lang = "es", columnas, detalle } = {}) {
     poner("substage", opciones("Subetapa", SUBETAPAS, filtros.substage, (v) => de(ESTADO, v)));
     poner("procedimiento", opciones("Procedimiento", Object.keys(PROC), filtros.procedimiento, (v) => de(PROC, v)));
     poner("canal", opciones("Canal", CANALES, filtros.canal));
+    poner("agenda", opciones("Agenda", ["vencidas", "hoy", "semana"], filtros.agenda, (v) => L({ vencidas: "Vencidas", hoy: "Hoy", semana: "Próximos 7 días" }[v])));
     poner("fotos", opciones("Fotos", ["si", "no"], filtros.fotos, (v) => L(v === "si" ? "Con fotos" : "Sin fotos")));
     for (const [k, txt] of [["ingreso_desde", "Desde"], ["ingreso_hasta", "Hasta"]]) { const i = el("input"); i.type = "date"; i.title = L(txt); i.setAttribute("aria-label", L(txt)); i.value = filtros[k] ?? ""; poner(k, i); }
     const columnasVista = [["Nombre", "lead_name", (p) => p.lead_name], ["Contacto", null, null], ["Estado", "stage", (p) => de(ESTADO, p.stage)], ["Próxima acción", "next_action_due_at", (p) => p.next_action],
@@ -193,6 +213,28 @@ export function montar(raiz, api, { lang = "es", columnas, detalle } = {}) {
     return nodos;
   };
 
+  // La imagen va directo del dispositivo al depósito privado del consultorio; AIRA no la recibe.
+  const subida = (id) => {
+    const f = el("form", null, "tarjeta filtros"), aviso = el("p", null, "aviso"), b = el("button", "Subir"), archivo = el("input"); aviso.setAttribute("role", "status");
+    archivo.type = "file"; archivo.accept = "image/jpeg,image/png"; archivo.setAttribute("aria-label", L("Cargar fotografía"));
+    const toma = opciones("Toma", ["front", "left", "right"], "", (v) => L({ front: "Frente", left: "Perfil izquierdo", right: "Perfil derecho" }[v]));
+    f.append(el("h3", "Cargar fotografía"), toma, archivo, b, aviso);
+    f.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const img = archivo.files[0];
+      if (!toma.value || !img || !["image/jpeg", "image/png"].includes(img.type) || img.size > 10485760) return void (aviso.textContent = L("Elegí una imagen JPG o PNG de hasta 10 MB."));
+      b.disabled = true;
+      const base = { accion: "foto", id, tipo: toma.value, mime: img.type };
+      const r = await api(base);
+      const puesta = r.ok && (await fetch(r.url, { method: "PUT", headers: { "content-type": img.type }, body: img }).catch(() => null))?.ok;
+      const fin = puesta && await api({ ...base, archivo: r.archivo });
+      b.disabled = false;
+      if (fin?.ok) return ficha(id, "Fotografía guardada.");
+      aviso.textContent = L("No se pudo subir la fotografía.");
+    };
+    return f;
+  };
+
   async function ficha(id, hecho) {
     const r = await api({ accion: "paciente", id });
     if (r.error) return error(r.error);
@@ -201,7 +243,8 @@ export function montar(raiz, api, { lang = "es", columnas, detalle } = {}) {
     const nodos = [titulo, contacto(p), ...(hecho ? [el("p", hecho)] : []),
       tarjeta("Datos", [["Teléfono", p.phone], ["Correo", p.email], ["Idioma", p.language], ["Ciudad / país", p.country_city], ["Origen", p.source_channel], ["Ingreso", fecha(p.created_at)]]),
       tarjeta("Estado y seguimiento", [["Etapa", de(ESTADO, sg.stage)], ["Subetapa", de(ESTADO, sg.substage)], ["Prioridad", sg.priority], ["Próxima acción", sg.next_action], ["Vence", fecha(sg.next_action_due_at)], ["Último contacto", fecha(sg.last_contact_at)], ["Consulta", fecha(sg.consultation_date)], ["Presupuesto enviado", fecha(sg.proposal_sent_at)]])];
-    nodos.push(...mensaje(p));
+    nodos.push(...mensaje({ ...p, correo_propio: r.director }));
+    if (r.carga) nodos.push(subida(id));
     if (r.puede_escribir) nodos.push(edicion(id, p, sg));
     if (e) {
       const medica = tarjeta("Vista médica", [["Procedimiento", de(PROC, e.procedure_interest)], ["Edad", num(e.age, 0)], ["Peso (kg)", num(e.weight_kg, 1)], ["Talla (cm)", num(e.height_cm, 1)], ["IMC", num(s?.bmi, 1)],
@@ -214,6 +257,7 @@ export function montar(raiz, api, { lang = "es", columnas, detalle } = {}) {
     }
     nodos.push(tarjeta("Evaluaciones", r.evaluaciones.map((x) => [fecha(x.created_at), de(PROC, x.procedure_interest)])),
       tarjeta("Fotografías", r.fotos.map((x) => [x.photo_type, x.cantidad])));
+    if (r.historial?.length) nodos.push(tarjeta("Historial", r.historial.map((x) => [fecha(x.event_at), [x.event_type, x.actor, x.notes].filter(Boolean).join(" · ")])));
     if (r.medico) nodos.splice(hecho ? 3 : 2, 0, ...medicina(id, r, e)); // arriba: faltantes, elegibilidad y acciones
     const aparte = el("div", null, "assess"); aparte.append(...nodos);
     if (detalle?.(p.lead_name, aparte)) return; // ficha al costado, la lista queda donde estaba

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Pacientes · AIRA Adaptive</title>
+<style>
+body{font:15px/1.45 system-ui,sans-serif;margin:0;padding:16px;color:#14181f;background:#fff}
+input,select,textarea,button{font:inherit;border:1px solid #cbd2dc;border-radius:8px;padding:8px;background:#fff;color:inherit}
+button{cursor:pointer}#entrar{max-width:320px;margin:10vh auto;display:grid;gap:10px}
+.rejilla{overflow-x:auto}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #e3e7ee;padding:7px;text-align:left;white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis}tr,th{cursor:pointer}
+th[aria-sort=ascending]:after{content:' ↑'}th[aria-sort=descending]:after{content:' ↓'}
+.filtros,.edicion form{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;align-items:center}.edicion textarea{flex:1 0 100%}.edicion h4{flex:1 0 100%;margin:4px 0}
+.tarjeta{border:1px solid #e3e7ee;border-radius:10px;padding:12px;margin:12px 0}.fila{display:flex;justify-content:space-between;gap:12px}.aviso{color:#a00}.contacto a{margin-right:10px;color:inherit}
+</style>
+<form id="entrar"><h2>Pacientes</h2>
+<input id="correo" type="email" autocomplete="username" placeholder="Correo" required>
+<input id="clave" type="password" autocomplete="current-password" placeholder="Contraseña" required>
+<button>Entrar</button><p id="aviso" class="aviso" role="status"></p></form>
+<button id="salir" hidden>Salir</button>
+<main id="vista" class="assess"></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script type="module">
+import { montar } from "../app/assess.js";
+const URL_ = "https://xdofwnncvhgdcsxlslci.supabase.co", KEY = "sb_publishable_nw9_aFTrH39QTL7Qcy6wgA_myxCRuF7";
+// Sesión propia de esta pantalla: no comparte ingreso con la aplicación principal.
+const sb = supabase.createClient(URL_, KEY, { auth: { storageKey: "aira_pacientes" } }), $ = (i) => document.getElementById(i);
+const api = async (body) => {
+  const { data } = await sb.auth.getSession();
+  if (!data.session) { abrir(false); return { error: "forbidden" }; }
+  const r = await fetch(`${URL_}/functions/v1/aira-pro/app/assess`, { method: "POST", headers: { apikey: KEY, Authorization: `Bearer ${data.session.access_token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+  return r ? r.json().catch(() => ({ error: "sin_respuesta" })) : { error: "sin_respuesta" };
+};
+function abrir(si) { $("entrar").hidden = si; $("salir").hidden = !si; if (si) montar($("vista"), api); else $("vista").replaceChildren(); }
+$("entrar").onsubmit = async (ev) => {
+  ev.preventDefault();
+  const { error } = await sb.auth.signInWithPassword({ email: $("correo").value, password: $("clave").value });
+  $("aviso").textContent = error ? "Correo o contraseña incorrectos." : ""; if (!error) { $("clave").value = ""; abrir(true); }
+};
+$("salir").onclick = async () => { await sb.auth.signOut(); abrir(false); };
+sb.auth.getSession().then(({ data }) => abrir(!!data.session));
+</script>
+</html>
