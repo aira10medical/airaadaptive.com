@@ -13,8 +13,8 @@ const ESTADO = { "aira_completed": ["Evaluación AIRA completa", "AIRA assessmen
 const ETAPAS = ["Contactado", "Contactado por mail", "Contactado por whatsapp", "Esperando su respuesta", "Consulta agendada", "Post-consulta", "Plan enviado", "Seña paga", "Logística en curso", "Cirugía realizada", "Desistió", "Descartado", "Caso cerrado"];
 const SUBETAPAS = ["Avanza con otro profesional", "Consulta confirmada", "Consulta realizada", "Contactado por Email", "Contactado por Llamada", "Contactado por WhatsApp", "Control 1 mes", "Control 1 semana", "Control 3 meses", "Datos incompletos", "Esperando respuesta", "Evaluando fechas", "Evaluando presupuesto", "Evaluando procedimiento", "Fecha quirúrgica confirmada", "Fotos recibidas", "No contesta", "Plan en revisión", "Plan enviado", "Seña pendiente", "Seña recibida", "Sin contactar", "Testimonio solicitado"];
 const CANALES = ["whatsapp", "instagram", "mail", "web", "aira", "presencial", "telefono", "referido", "cliengo", "otro"];
-const ERRORES = { ficha_cambiada: "otra persona la modificó; abrila de nuevo", etapa_invalida: "etapa no válida", motivo_requerido: "falta el motivo", fecha: "la fecha no puede ser pasada", accion_requerida: "falta la acción", campo_no_permitido: "ese campo no se edita", solo_direccion: "solo dirección puede hacerlo" };
-const EN = { "Nombre": "Name", "Estado": "Status", "Próxima acción": "Next action", "Procedimiento": "Procedure", "Buscar por nombre, teléfono o correo": "Search by name, phone or email", "Pacientes": "Patients", "Canal": "Channel", "Fotos": "Photos", "Con fotos": "With photos", "Sin fotos": "Without photos", "Desde": "From", "Hasta": "To", "Llamar": "Call", "Editar": "Edit", "Guardar": "Save", "Etapa y motivo": "Stage and reason", "Motivo del cambio": "Reason for the change", "Programar próxima acción": "Schedule next action", "Qué hay que hacer": "What needs doing", "Nueva nota": "New note", "Datos de contacto": "Contact details", "Nombre completo": "Full name", "Guardado.": "Saved.", "No se pudo guardar: ": "Could not save: ", "Contacto": "Contact", "Faltan datos": "Missing data", "Elegibilidad sugerida": "Suggested eligibility", "Horas máximas": "Max hours", "Admite combinar": "Combination allowed", "Resumen": "Summary", "Revisión médica": "Physician review", "Recomendaciones clínicas": "Clinical recommendations", "Ver fotografías": "View photos", "No se pudieron abrir.": "Could not open them.", "Recalcular Bukret Score": "Recalculate Bukret Score", "No se pudo recalcular": "Could not recalculate", "Imprimir informe": "Print report", "Anteriores": "Previous", "Siguientes": "Next", "Bukret Assess · solo lectura": "Bukret Assess · read only",
+const ERRORES = { ficha_cambiada: "otra persona la modificó; abrila de nuevo", etapa_invalida: "etapa no válida", motivo_requerido: "falta el motivo", fecha: "la fecha no puede ser pasada", accion_requerida: "falta la acción", campo_no_permitido: "ese campo no se edita", solo_direccion: "solo dirección puede hacerlo", falta_contacto: "falta un teléfono o un correo", nombre: "falta el nombre" };
+const EN = { "Nombre": "Name", "Estado": "Status", "Próxima acción": "Next action", "Procedimiento": "Procedure", "Buscar por nombre, teléfono o correo": "Search by name, phone or email", "Pacientes": "Patients", "Canal": "Channel", "Fotos": "Photos", "Con fotos": "With photos", "Sin fotos": "Without photos", "Desde": "From", "Hasta": "To", "Llamar": "Call", "Editar": "Edit", "Guardar": "Save", "Etapa y motivo": "Stage and reason", "Motivo del cambio": "Reason for the change", "Programar próxima acción": "Schedule next action", "Qué hay que hacer": "What needs doing", "Nueva nota": "New note", "Datos de contacto": "Contact details", "Nombre completo": "Full name", "Guardado.": "Saved.", "No se pudo guardar: ": "Could not save: ", "Contacto": "Contact", "Exportar": "Export", "Nuevo paciente": "New patient", "Ya existía una ficha con ese contacto.": "A record with that contact already existed.", "Faltan datos": "Missing data", "Elegibilidad sugerida": "Suggested eligibility", "Horas máximas": "Max hours", "Admite combinar": "Combination allowed", "Resumen": "Summary", "Revisión médica": "Physician review", "Recomendaciones clínicas": "Clinical recommendations", "Ver fotografías": "View photos", "No se pudieron abrir.": "Could not open them.", "Recalcular Bukret Score": "Recalculate Bukret Score", "No se pudo recalcular": "Could not recalculate", "Imprimir informe": "Print report", "Anteriores": "Previous", "Siguientes": "Next", "Bukret Assess · solo lectura": "Bukret Assess · read only",
   "Datos": "Details", "Teléfono": "Phone", "Correo": "Email", "Idioma": "Language", "Ciudad / país": "City / country", "Origen": "Source", "Ingreso": "Created", "Estado y seguimiento": "Status and follow-up", "Etapa": "Stage", "Subetapa": "Substage", "Prioridad": "Priority",
   "Vence": "Due", "Último contacto": "Last contact", "Consulta": "Consultation", "Presupuesto enviado": "Quote sent", "Vista médica": "Medical view", "Edad": "Age", "Peso (kg)": "Weight (kg)", "Talla (cm)": "Height (cm)", "IMC": "BMI", "Modelo": "Model",
   "Sin cálculo": "Not calculated", "Tabaquismo": "Smoking", "Hipertensión": "Hypertension", "Anticoagulantes": "Anticoagulants", "Inmunosupresores": "Immunosuppressants", "Cirugía previa": "Prior surgery", "Alergias": "Allergies", "Medicación": "Medication",
@@ -89,8 +89,36 @@ export function montar(raiz, api, { lang = "es", columnas, detalle } = {}) {
     const pie = el("p", `${r.total ? desde + 1 : 0}–${desde + r.pacientes.length} ${en ? "of" : "de"} ${r.total}`);
     for (const [txt, d] of [["Anteriores", desde - 50], ["Siguientes", desde + 50]]) if (d >= 0 && d < r.total && d !== desde) { const b = el("button", txt); b.onclick = () => lista({ desde: d }); pie.append(b); }
     const rejilla = el("div", null, "rejilla"); rejilla.append(t); columnas?.(t, "pacientes", r.director === false ? [22, 26, 16, 20, 16] : [15, 23, 13, 20, 15, 7, 7]);
-    raiz.replaceChildren(el("h2", "Pacientes"), barra, rejilla, pie);
+    const extras = [];
+    if (r.director) { const b = el("button", "Exportar"); b.onclick = () => exportar(); barra.append(b); }
+    if (r.puede_escribir) { const b = el("button", "Nuevo paciente"), lugar = el("div"); b.onclick = () => lugar.replaceChildren(nuevo()); barra.append(b); extras.push(lugar); }
+    raiz.replaceChildren(el("h2", "Pacientes"), barra, ...extras, rejilla, pie);
   }
+
+  // Alta: si ya hay una ficha con ese teléfono o correo, se abre esa en vez de crear otra.
+  const nuevo = () => {
+    const f = el("form", null, "tarjeta filtros"), aviso = el("p", null, "aviso"), b = el("button", "Guardar"); aviso.setAttribute("role", "status");
+    const campos = ["lead_name", "phone", "email"].map((k, i) => { const n = el("input"), t = ["Nombre completo", "Teléfono", "Correo"][i]; n.name = k; n.placeholder = L(t); n.setAttribute("aria-label", L(t)); return n; });
+    f.append(...campos, b, aviso);
+    f.onsubmit = async (ev) => {
+      ev.preventDefault(); b.disabled = true;
+      const res = await api({ accion: "escribir", cambio: "alta", datos: Object.fromEntries(campos.map((c) => [c.name, c.value])) });
+      b.disabled = false;
+      if (res.ok) return ficha(res.id, "Guardado.");
+      if (res.error === "ya_existe") return ficha(res.id, "Ya existía una ficha con ese contacto.");
+      aviso.textContent = L("No se pudo guardar: ") + (ERRORES[res.error] ?? res.error);
+    };
+    return f;
+  };
+  // Descarga de contacto y estado, sin datos clínicos. El servidor solo entrega la lista completa al director.
+  const exportar = async () => {
+    const r = await api({ accion: "lista", ...vista, desde: 0, exportar: true });
+    if (r.error) return error(r.error);
+    const cols = ["lead_name", "phone", "email", "stage", "substage", "procedure_interest", "next_action", "source_channel", "created_at"];
+    const celda = (v) => { const s = String(v ?? ""); return `"${(/^[=+\-@\t\r]/.test(s) ? "'" + s : s).replaceAll('"', '""')}"`; };
+    const a = el("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + [cols, ...r.pacientes.map((p) => cols.map((c) => p[c]))].map((f) => f.map(celda).join(",")).join("\r\n")], { type: "text/csv" }));
+    a.download = "pacientes.csv"; a.click(); URL.revokeObjectURL(a.href);
+  };
 
   // Cada bloque guarda solo lo suyo; el servidor decide quién puede y deja el rastro.
   const edicion = (id, p, sg) => {
