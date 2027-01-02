@@ -1,4 +1,4 @@
-// Pantallas de solo lectura. api(cuerpo) llama a POST /app/assess. Todo se escribe como texto: nada se interpreta como HTML.
+// Pacientes y ficha. La edición aparece solo si el servidor la habilita. api(cuerpo) llama a POST /app/assess. Todo se escribe como texto: nada se interpreta como HTML.
 // Traducciones solo de pantalla: los valores de la base no se tocan.
 const PROC = { mamoplasty: ["Mamoplastia", "Breast surgery"], facelift: ["Lifting facial", "Facelift"], rhinoplasty: ["Rinoplastia", "Rhinoplasty"], abdominoplasty: ["Abdominoplastia", "Abdominoplasty"], lipo: ["Liposucción", "Liposuction"], other: ["Otro", "Other"] };
 const RIESGO = { low: ["Bajo", "Low"], moderate: ["Moderado", "Moderate"], high: ["Alto", "High"] };
@@ -9,7 +9,12 @@ const ESTADO = { "aira_completed": ["Evaluación AIRA completa", "AIRA assessmen
   "Logística en curso": "Logistics in progress", "No contesta": "No answer", "Sin contactar": "Not contacted", "Datos incompletos": "Incomplete data", "Fotos recibidas": "Photos received", "Evaluando presupuesto": "Reviewing quote",
   "Evaluando fechas": "Reviewing dates", "Evaluando procedimiento": "Reviewing procedure", "Avanza con otro profesional": "Going with another surgeon", "Fecha quirúrgica confirmada": "Surgery date confirmed", "Testimonio solicitado": "Testimonial requested",
   "Control 1 semana": "1-week check", "Control 1 mes": "1-month check", "Control 3 meses": "3-month check" };
-const EN = { "Nombre": "Name", "Estado": "Status", "Próxima acción": "Next action", "Procedimiento": "Procedure", "Buscar por nombre": "Search by name", "Anteriores": "Previous", "Siguientes": "Next", "Bukret Assess · solo lectura": "Bukret Assess · read only",
+// Mismos valores que ya usa Bukret Assess; la base vuelve a validar la etapa.
+const ETAPAS = ["Contactado", "Contactado por mail", "Contactado por whatsapp", "Esperando su respuesta", "Consulta agendada", "Post-consulta", "Plan enviado", "Seña paga", "Logística en curso", "Cirugía realizada", "Desistió", "Descartado", "Caso cerrado"];
+const SUBETAPAS = ["Avanza con otro profesional", "Consulta confirmada", "Consulta realizada", "Contactado por Email", "Contactado por Llamada", "Contactado por WhatsApp", "Control 1 mes", "Control 1 semana", "Control 3 meses", "Datos incompletos", "Esperando respuesta", "Evaluando fechas", "Evaluando presupuesto", "Evaluando procedimiento", "Fecha quirúrgica confirmada", "Fotos recibidas", "No contesta", "Plan en revisión", "Plan enviado", "Seña pendiente", "Seña recibida", "Sin contactar", "Testimonio solicitado"];
+const CANALES = ["whatsapp", "instagram", "mail", "web", "aira", "presencial", "telefono", "referido", "cliengo", "otro"];
+const ERRORES = { ficha_cambiada: "otra persona la modificó; abrila de nuevo", etapa_invalida: "etapa no válida", motivo_requerido: "falta el motivo", fecha: "la fecha no puede ser pasada", accion_requerida: "falta la acción", campo_no_permitido: "ese campo no se edita", solo_direccion: "solo dirección puede hacerlo" };
+const EN = { "Nombre": "Name", "Estado": "Status", "Próxima acción": "Next action", "Procedimiento": "Procedure", "Buscar por nombre, teléfono o correo": "Search by name, phone or email", "Pacientes": "Patients", "Canal": "Channel", "Fotos": "Photos", "Con fotos": "With photos", "Sin fotos": "Without photos", "Desde": "From", "Hasta": "To", "Llamar": "Call", "Editar": "Edit", "Guardar": "Save", "Etapa y motivo": "Stage and reason", "Motivo del cambio": "Reason for the change", "Programar próxima acción": "Schedule next action", "Qué hay que hacer": "What needs doing", "Nueva nota": "New note", "Datos de contacto": "Contact details", "Nombre completo": "Full name", "Guardado.": "Saved.", "No se pudo guardar: ": "Could not save: ", "Contacto": "Contact", "Anteriores": "Previous", "Siguientes": "Next", "Bukret Assess · solo lectura": "Bukret Assess · read only",
   "Datos": "Details", "Teléfono": "Phone", "Correo": "Email", "Idioma": "Language", "Ciudad / país": "City / country", "Origen": "Source", "Ingreso": "Created", "Estado y seguimiento": "Status and follow-up", "Etapa": "Stage", "Subetapa": "Substage", "Prioridad": "Priority",
   "Vence": "Due", "Último contacto": "Last contact", "Consulta": "Consultation", "Presupuesto enviado": "Quote sent", "Vista médica": "Medical view", "Edad": "Age", "Peso (kg)": "Weight (kg)", "Talla (cm)": "Height (cm)", "IMC": "BMI", "Modelo": "Model",
   "Sin cálculo": "Not calculated", "Tabaquismo": "Smoking", "Hipertensión": "Hypertension", "Anticoagulantes": "Anticoagulants", "Inmunosupresores": "Immunosuppressants", "Cirugía previa": "Prior surgery", "Alergias": "Allergies", "Medicación": "Medication",
@@ -32,33 +37,104 @@ export function montar(raiz, api, { lang = "es", columnas, detalle } = {}) {
   };
   const error = (e) => raiz.replaceChildren(el("p", e === "forbidden" ? "Esta cuenta no tiene acceso." : "No se pudo leer Bukret Assess. Probá de nuevo.", "aviso"));
 
-  async function lista(q = "", desde = 0) {
-    const r = await api({ accion: "lista", q, desde });
+  // Contacto a un clic: solo enlaces del propio dispositivo, nada se envía desde acá.
+  const contacto = (p) => {
+    const c = el("span", null, "contacto"), cifras = String(p.phone ?? "").replace(/\D/g, "");
+    const a = (txt, href) => { const x = el("a", txt); x.href = href; x.target = "_blank"; x.rel = "noopener noreferrer"; x.onclick = (ev) => ev.stopPropagation(); c.append(x); };
+    if (cifras.length >= 8) { a("Llamar", `tel:+${cifras}`); a("WhatsApp", `https://wa.me/${cifras}`); }
+    if (/^[^\s@?&]+@[^\s@?&]+$/.test(p.email ?? "")) a("Correo", `mailto:${p.email}`);
+    return c;
+  };
+  const opciones = (etiqueta, valores, actual, nombre = (v) => v) => {
+    const s = el("select"); s.setAttribute("aria-label", L(etiqueta));
+    for (const v of ["", ...valores]) { const o = el("option"); o.value = v; o.textContent = v ? nombre(v) : L(etiqueta); s.append(o); }
+    s.value = actual ?? ""; return s;
+  };
+  let vista = { q: "", desde: 0, filtros: {}, orden: "created_at", sentido: "desc" };
+
+  async function lista(cambio = {}) {
+    vista = { ...vista, ...cambio };
+    const { q, desde, filtros, orden, sentido } = vista;
+    const r = await api({ accion: "lista", q, desde, filtros, orden, sentido });
     if (r.error) return error(r.error);
-    const busca = el("input"); busca.placeholder = L("Buscar por nombre"); busca.value = q; busca.onchange = () => lista(busca.value);
+    const busca = el("input"); busca.type = "search"; busca.placeholder = L("Buscar por nombre, teléfono o correo"); busca.value = q; busca.onchange = () => lista({ q: busca.value, desde: 0 });
+    const barra = el("div", null, "filtros"); barra.append(busca);
+    const poner = (k, nodo) => { nodo.onchange = () => lista({ filtros: { ...filtros, [k]: nodo.value }, desde: 0 }); barra.append(nodo); };
+    poner("stage", opciones("Etapa", ETAPAS, filtros.stage, (v) => de(ESTADO, v)));
+    poner("substage", opciones("Subetapa", SUBETAPAS, filtros.substage, (v) => de(ESTADO, v)));
+    poner("procedimiento", opciones("Procedimiento", Object.keys(PROC), filtros.procedimiento, (v) => de(PROC, v)));
+    poner("canal", opciones("Canal", CANALES, filtros.canal));
+    poner("fotos", opciones("Fotos", ["si", "no"], filtros.fotos, (v) => L(v === "si" ? "Con fotos" : "Sin fotos")));
+    for (const [k, txt] of [["ingreso_desde", "Desde"], ["ingreso_hasta", "Hasta"]]) { const i = el("input"); i.type = "date"; i.title = L(txt); i.setAttribute("aria-label", L(txt)); i.value = filtros[k] ?? ""; poner(k, i); }
+    const columnasVista = [["Nombre", "lead_name", (p) => p.lead_name], ["Contacto", null, null], ["Estado", "stage", (p) => de(ESTADO, p.stage)], ["Próxima acción", "next_action_due_at", (p) => p.next_action],
+      ["Procedimiento", "procedure_interest", (p) => de(PROC, p.procedure_interest)],
+      ...(r.director === false ? [] : [["Bukret", "risk_score", (p) => num(p.risk_score, 4)], ["Caprini", "caprini", (p) => num(p.caprini, 0)]])];
     const t = el("table"), cab = el("tr");
-    for (const h of ["Nombre", "Estado", "Próxima acción", "Procedimiento", "Bukret", "Caprini"]) cab.append(el("th", h));
+    for (const [h, col] of columnasVista) {
+      const th = el("th", h);
+      if (col) { if (col === orden) th.setAttribute("aria-sort", sentido === "asc" ? "ascending" : "descending"); th.onclick = () => lista({ orden: col, sentido: col === orden && sentido === "asc" ? "desc" : "asc", desde: 0 }); }
+      cab.append(th);
+    }
     t.append(cab);
     for (const p of r.pacientes) {
       const tr = el("tr");
-      for (const v of [p.lead_name, de(ESTADO, p.stage), p.next_action, de(PROC, p.procedure_interest), num(p.risk_score, 4), num(p.caprini, 0)]) { const td = el("td"); td.textContent = hay(v) ? v : "—"; td.title = td.textContent; tr.append(td); }
-      tr.onclick = () => ficha(p.lead_id, q, desde);
+      for (const [, col, valor] of columnasVista) {
+        const td = el("td");
+        if (!col) td.append(contacto(p)); else { const v = valor(p); td.textContent = hay(v) ? v : "—"; td.title = td.textContent; }
+        tr.append(td);
+      }
+      tr.onclick = () => ficha(p.lead_id);
       t.append(tr);
     }
     const pie = el("p", `${r.total ? desde + 1 : 0}–${desde + r.pacientes.length} ${en ? "of" : "de"} ${r.total}`);
-    for (const [txt, a] of [["Anteriores", desde - 50], ["Siguientes", desde + 50]]) if (a >= 0 && a < r.total && a !== desde) { const b = el("button", txt); b.onclick = () => lista(q, a); pie.append(b); }
-    const rejilla = el("div", null, "rejilla"); rejilla.append(t); columnas?.(t, "assess", [20, 16, 30, 14, 10, 10]);
-    raiz.replaceChildren(el("h2", "Bukret Assess · solo lectura"), busca, rejilla, pie);
+    for (const [txt, d] of [["Anteriores", desde - 50], ["Siguientes", desde + 50]]) if (d >= 0 && d < r.total && d !== desde) { const b = el("button", txt); b.onclick = () => lista({ desde: d }); pie.append(b); }
+    const rejilla = el("div", null, "rejilla"); rejilla.append(t); columnas?.(t, "pacientes", r.director === false ? [22, 26, 16, 20, 16] : [15, 23, 13, 20, 15, 7, 7]);
+    raiz.replaceChildren(el("h2", "Pacientes"), barra, rejilla, pie);
   }
 
-  async function ficha(id, q, desde) {
+  // Cada bloque guarda solo lo suyo; el servidor decide quién puede y deja el rastro.
+  const edicion = (id, p, sg) => {
+    const caja = el("section", null, "tarjeta edicion"); caja.append(el("h3", "Editar"));
+    const aviso = el("p", null, "aviso"); aviso.setAttribute("role", "status");
+    const campo = (etiqueta, tipo = "text", valor = "") => { const i = el("input"); i.type = tipo; i.placeholder = L(etiqueta); i.setAttribute("aria-label", L(etiqueta)); i.value = valor ?? ""; return i; };
+    const bloque = (titulo, campos, armar) => {
+      const f = el("form"), b = el("button", "Guardar"); f.append(el("h4", titulo), ...campos, b);
+      f.onsubmit = async (ev) => {
+        ev.preventDefault();
+        const [cambio, datos] = armar(); if (!datos) return;
+        b.disabled = true;
+        const res = await api({ accion: "escribir", id, cambio, datos });
+        b.disabled = false;
+        if (res.ok) return ficha(id, "Guardado.");
+        aviso.textContent = L("No se pudo guardar: ") + (ERRORES[res.error] ?? res.error);
+      };
+      caja.append(f);
+    };
+    const etapa = opciones("Etapa", ETAPAS, sg.stage, (v) => de(ESTADO, v)), motivo = campo("Motivo del cambio");
+    bloque("Etapa y motivo", [etapa, motivo], () => ["etapa", etapa.value ? { etapa: etapa.value, motivo: motivo.value } : null]);
+    const dia = campo("Vence", "date"), accion = campo("Qué hay que hacer", "text", sg.next_action);
+    bloque("Programar próxima acción", [dia, accion], () => ["seguimiento", dia.value ? { fecha: dia.value, accion: accion.value } : null]);
+    const nota = campo("Nueva nota");
+    bloque("Nueva nota", [nota], () => ["nota", nota.value.trim() ? { texto: nota.value } : null]);
+    const datos = [["lead_name", "Nombre completo", p.lead_name], ["phone", "Teléfono", p.phone], ["email", "Correo", p.email], ["country_city", "Ciudad / país", p.country_city]].map(([k, txt, v]) => [k, campo(txt, "text", v), v ?? ""]);
+    const sub = opciones("Subetapa", SUBETAPAS, sg.substage, (v) => de(ESTADO, v)); datos.push(["substage", sub, sub.value]);
+    bloque("Datos de contacto", datos.map((d) => d[1]), () => {
+      const cambios = Object.fromEntries(datos.filter(([, i, antes]) => i.value !== antes).map(([k, i]) => [k, i.value])); // solo lo tocado
+      return ["ficha", Object.keys(cambios).length ? cambios : null];
+    });
+    caja.append(aviso);
+    return caja;
+  };
+
+  async function ficha(id, hecho) {
     const r = await api({ accion: "paciente", id });
     if (r.error) return error(r.error);
     const p = r.paciente, e = r.evaluaciones[0], a = e?.respuestas ?? {}, s = r.puntajes.find((x) => x.evaluation_id === e?.evaluation_id), sg = r.seguimiento[0] ?? {};
     const titulo = el("h2"); titulo.textContent = p.lead_name;
-    const nodos = [titulo,
+    const nodos = [titulo, contacto(p), ...(hecho ? [el("p", hecho)] : []),
       tarjeta("Datos", [["Teléfono", p.phone], ["Correo", p.email], ["Idioma", p.language], ["Ciudad / país", p.country_city], ["Origen", p.source_channel], ["Ingreso", fecha(p.created_at)]]),
       tarjeta("Estado y seguimiento", [["Etapa", de(ESTADO, sg.stage)], ["Subetapa", de(ESTADO, sg.substage)], ["Prioridad", sg.priority], ["Próxima acción", sg.next_action], ["Vence", fecha(sg.next_action_due_at)], ["Último contacto", fecha(sg.last_contact_at)], ["Consulta", fecha(sg.consultation_date)], ["Presupuesto enviado", fecha(sg.proposal_sent_at)]])];
+    if (r.puede_escribir) nodos.push(edicion(id, p, sg));
     if (e) {
       const medica = tarjeta("Vista médica", [["Procedimiento", de(PROC, e.procedure_interest)], ["Edad", num(e.age, 0)], ["Peso (kg)", num(e.weight_kg, 1)], ["Talla (cm)", num(e.height_cm, 1)], ["IMC", num(s?.bmi, 1)],
         ["Bukret Score", s ? `${num(s.risk_score, 4)} · ${de(RIESGO, s.risk_level) ?? ""}` : "Sin cálculo"], ["Modelo", s?.model_version],
@@ -72,7 +148,7 @@ export function montar(raiz, api, { lang = "es", columnas, detalle } = {}) {
       tarjeta("Fotografías (no se muestran en esta fase)", r.fotos.map((x) => [x.photo_type, x.cantidad])));
     const aparte = el("div", null, "assess"); aparte.append(...nodos);
     if (detalle?.(p.lead_name, aparte)) return; // ficha al costado, la lista queda donde estaba
-    const volver = el("button", "← Lista"); volver.onclick = () => lista(q, desde);
+    const volver = el("button", "← Lista"); volver.onclick = () => lista();
     raiz.replaceChildren(volver, ...nodos);
   }
   return lista();
